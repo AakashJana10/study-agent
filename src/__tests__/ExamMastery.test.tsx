@@ -110,14 +110,31 @@ describe('ExamMastery Core Flows', () => {
       screen.getByRole('heading', { name: /ExamMastery Study Studio/i })
     ).toBeInTheDocument();
 
-    // Switch to External API Mode without key -> shows accessible ErrorState
-    await user.click(screen.getByRole('button', { name: /External API Mode/i }));
+    // Switch to Gemini without backend running -> shows accessible ErrorState
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /Select AI provider/i }),
+      'gemini'
+    );
     await user.click(
       screen.getByRole('button', { name: /Generate Study Site/i })
     );
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      /External API key not configured/i
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/Backend API server is not running/i);
+
+    // Recover using Mock Provider -> generates draft with AI label, then saves cleanly
+    await user.click(
+      within(alert).getByRole('button', { name: /Switch to Mock Provider/i })
     );
+    await user.click(
+      screen.getByRole('button', { name: /Generate Study Site/i })
+    );
+    expect(screen.getByText(/Preview, Edit & Save Draft/i)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/AI-generated—verify before studying/i).length
+    ).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: /Save to Workspace/i }));
+    expect(screen.getByRole('status')).toHaveTextContent(/Saved/i);
   });
 
   it('renders accessible LoadingState, EmptyState, and ErrorState components', async () => {

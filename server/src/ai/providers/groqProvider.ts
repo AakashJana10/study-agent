@@ -118,6 +118,7 @@ export class GroqProvider implements AIProvider {
       {
         model: modelId,
         temperature: 0.2,
+        max_tokens: 2048,
         messages: [
           { role: 'system', content: systemContent },
           { role: 'user', content: params.userPrompt },

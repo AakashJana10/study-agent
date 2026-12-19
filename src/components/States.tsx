@@ -5,13 +5,27 @@ import {
   Inbox,
   Loader2,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react';
-import type { LossReason, SubjectArea } from '../types';
+import type { ChunkRef, LossReason, SubjectArea } from '../types';
 
 export function DemoBadge({ label = 'Demo Data' }: { label?: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D95D39]/30 bg-[#D95D39]/10 px-2.5 py-0.5 text-xs font-semibold text-[#B84422]">
       <FlaskConical className="h-3 w-3" aria-hidden="true" />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function AiGeneratedBadge({
+  label = 'AI-generated—verify before studying',
+}: {
+  label?: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2B59C3]/30 bg-[#2B59C3]/10 px-2.5 py-0.5 text-xs font-semibold text-[#1E449E]">
+      <Sparkles className="h-3 w-3" aria-hidden="true" />
       <span>{label}</span>
     </span>
   );
@@ -185,6 +199,37 @@ export function EmptyState({
         </button>
       )}
     </section>
+  );
+}
+
+export function ChunkRefList({
+  chunkRefs,
+  provider,
+}: {
+  chunkRefs?: ChunkRef[];
+  provider?: string;
+}) {
+  if ((!chunkRefs || chunkRefs.length === 0) && !provider) {
+    return null;
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+      {provider && (
+        <span className="rounded-md border border-[#2B59C3]/25 bg-[#2B59C3]/8 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#2B59C3]">
+          Provider: {provider}
+        </span>
+      )}
+      {chunkRefs?.map((ref, idx) => (
+        <span
+          key={`${ref.chunkIndex}-${idx}`}
+          title={ref.excerpt}
+          className="rounded-md border border-[#E4DFD3] bg-[#FAF8F4] px-2 py-0.5 font-mono text-[10px] text-[#525C6E]"
+        >
+          Chunk #{ref.chunkIndex}
+          {ref.pageNumber ? ` · p.${ref.pageNumber}` : ''}
+        </span>
+      ))}
+    </div>
   );
 }
 

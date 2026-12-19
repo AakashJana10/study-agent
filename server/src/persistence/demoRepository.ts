@@ -55,7 +55,7 @@ function createInitialDemoStore(userId: string): DemoUserStore {
             subject: 'Mathematics',
             topics: ['Definite Integrals', 'Quadratic Equations', 'Bayes Theorem'],
             summary:
-              'Curated entrance-level problems highlighting symmetry traps, discriminant boundaries, and conditional denominators.',
+              'Curated entrance-level problems highlighting symmetry traps, discriminant domain boundaries, and conditional probability.',
             mimeType: 'text/plain',
             fileSizeBytes: 720,
             storagePath: null,
@@ -64,6 +64,44 @@ function createInitialDemoStore(userId: string): DemoUserStore {
             chunkCount: 1,
             selected: true,
             createdAt: '2026-12-12T09:00:00.000Z',
+            isDemo: true,
+          },
+          {
+            id: 'src-chem-physical',
+            userId,
+            title: 'Demo: Physical Chemistry Equilibrium & Kinetics Notes',
+            kind: 'notes',
+            subject: 'Chemistry',
+            topics: ['Chemical Equilibrium', 'First-Order Kinetics'],
+            summary:
+              'Condensed reference notes covering Kp-Kc conversion, gas stoichiometry delta-n, and half-life decay intervals.',
+            mimeType: 'text/plain',
+            fileSizeBytes: 580,
+            storagePath: null,
+            extractedTextLength: 580,
+            pageCount: 9,
+            chunkCount: 1,
+            selected: true,
+            createdAt: '2026-12-14T09:00:00.000Z',
+            isDemo: true,
+          },
+          {
+            id: 'src-phy-circuits',
+            userId,
+            title: 'Demo: DC Circuits & Bridge Symmetry Reference PDF',
+            kind: 'pdf',
+            subject: 'Physics',
+            topics: ['Wheatstone Bridge', 'Equivalent Resistance'],
+            summary:
+              'Pattern-recognition methods for balanced bridges and symmetric resistor networks without tedious mesh loops.',
+            mimeType: 'application/pdf',
+            fileSizeBytes: 610,
+            storagePath: null,
+            extractedTextLength: 610,
+            pageCount: 11,
+            chunkCount: 1,
+            selected: false,
+            createdAt: '2026-12-16T09:00:00.000Z',
             isDemo: true,
           },
         ]
@@ -94,6 +132,28 @@ function createInitialDemoStore(userId: string): DemoUserStore {
             content:
               'On symmetric intervals [-a, a], odd terms satisfy f(-x) = -f(x) and integrate to 0, while constants c integrate to 2*a*c. For distinct real roots of a quadratic, require b^2 - 4*a*c > 0 strictly.',
           },
+          {
+            id: 'chk-chem-0',
+            userId,
+            sourceId: 'src-chem-physical',
+            chunkIndex: 0,
+            pageNumber: 1,
+            charStart: 0,
+            charEnd: 270,
+            content:
+              'Gas-phase equilibrium: Kp = Kc * (R*T)^(delta_n_g), where delta_n_g = gaseous product moles minus gaseous reactant moles. First-order decay: fraction remaining is (1/2)^n after n half-lives.',
+          },
+          {
+            id: 'chk-circuits-0',
+            userId,
+            sourceId: 'src-phy-circuits',
+            chunkIndex: 0,
+            pageNumber: 1,
+            charStart: 0,
+            charEnd: 250,
+            content:
+              'Balanced Wheatstone bridge check: when R1*R4 = R2*R3, the central bridge nodes are at equal potential and zero current flows through the center resistor, so remove it before combining parallel arms.',
+          },
         ]
       : [];
 
@@ -101,24 +161,66 @@ function createInitialDemoStore(userId: string): DemoUserStore {
     userId === 'demo-user'
       ? [
           {
-            id: 'mist-demo-1',
+            id: 'mist-1',
             userId,
-            attemptId: null,
+            attemptId: 'att-demo-1',
             sourceId: 'src-phy-mechanics',
             questionId: 'q-phy-1',
             subject: 'Physics',
             topic: 'Projectile Motion',
             questionPrompt:
-              'Horizontal range $R$ for $u = 20\\text{ m/s}$ at $\\theta = 30^\\circ$ ($g = 10\\text{ m/s}^2$).',
-            yourAnswer: '$10\\sqrt{3}\\text{ m}$ (dropped factor of $2$)',
-            correctAnswer: '$20\\sqrt{3}\\text{ m}$',
+              'A ball is projected from ground level with speed $u = 20\\text{ m/s}$ at an angle $\\theta = 30^\\circ$ above the horizontal. Taking $g = 10\\text{ m/s}^2$, what is the horizontal range $R$?',
+            yourAnswer: '$10\\sqrt{3}\\text{ m}$ (Option A)',
+            correctAnswer: '$20\\sqrt{3}\\text{ m}$ (Option B)',
             lossReason: 'Formula Recall',
             diagnosisNote:
-              'Recalled $\\sin\\theta\\cos\\theta$ without the factor of $2$ from flight time.',
+              'Used $\\frac{u^2 \\sin\\theta \\cos\\theta}{g}$ instead of $\\frac{u^2 \\sin(2\\theta)}{g}$, dropping the factor of $2$.',
             fixRule: 'Always write $R = \\frac{u^2 \\sin(2\\theta)}{g}$ before substituting values.',
             status: 'Needs Review',
             reviewCount: 1,
-            loggedAt: now.slice(0, 10),
+            loggedAt: '2026-12-15',
+            isDemo: true,
+          },
+          {
+            id: 'mist-2',
+            userId,
+            attemptId: 'att-demo-1',
+            sourceId: 'src-math-calculus',
+            questionId: 'q-math-1',
+            subject: 'Mathematics',
+            topic: 'Definite Integrals',
+            questionPrompt:
+              'Evaluate the definite integral $I = \\int_{-\\pi/2}^{\\pi/2} \\left(x^3 \\cos^2 x + 2\\right)\\,dx$.',
+            yourAnswer: '$0$ (Option A)',
+            correctAnswer: '$2\\pi$ (Option C)',
+            lossReason: 'Misread Prompt',
+            diagnosisNote:
+              'Applied the odd-function shortcut to the entire integral without separating the constant $+2$.',
+            fixRule: 'Split every sum inside $[-a, a]$ into odd, even, and constant parts first.',
+            status: 'Improving',
+            reviewCount: 2,
+            loggedAt: '2026-12-15',
+            isDemo: true,
+          },
+          {
+            id: 'mist-3',
+            userId,
+            attemptId: 'att-demo-2',
+            sourceId: 'src-math-calculus',
+            questionId: 'q-math-2',
+            subject: 'Mathematics',
+            topic: 'Quadratic Equations',
+            questionPrompt:
+              'For which set of real values of $k$ does $x^2 - (k + 2)x + (k + 5) = 0$ have two distinct real roots?',
+            yourAnswer: '$k > 4$ (Option A)',
+            correctAnswer: '$k < -4 \\text{ or } k > 4$ (Option C)',
+            lossReason: 'Conceptual Gap',
+            diagnosisNote:
+              'Dropped the negative interval when solving $k^2 > 16$.',
+            fixRule: 'Rewrite $k^2 > a^2$ immediately as $|k| > a \\iff k < -a \\text{ or } k > a$.',
+            status: 'Needs Review',
+            reviewCount: 0,
+            loggedAt: '2026-12-17',
             isDemo: true,
           },
         ]
@@ -130,10 +232,23 @@ function createInitialDemoStore(userId: string): DemoUserStore {
           {
             id: 'sched-demo-1',
             userId,
-            mistakeId: 'mist-demo-1',
+            mistakeId: 'mist-1',
             targetType: 'mistake',
-            targetRefId: 'mist-demo-1',
+            targetRefId: 'mist-1',
             intervalDays: 1,
+            easeFactor: 2.5,
+            dueAt: now,
+            lastReviewedAt: null,
+            completed: false,
+            createdAt: now,
+          },
+          {
+            id: 'sched-demo-2',
+            userId,
+            mistakeId: 'mist-3',
+            targetType: 'mistake',
+            targetRefId: 'mist-3',
+            intervalDays: 2,
             easeFactor: 2.5,
             dueAt: now,
             lastReviewedAt: null,
@@ -282,6 +397,35 @@ export class DemoStudyRepository implements StudyRepository {
     return [...this.getStore(user.userId).generatedContent];
   }
 
+  public async updateGeneratedContent(
+    user: AuthContextUser,
+    contentId: string,
+    patch: Partial<Pick<StoredGeneratedContent, 'title' | 'topic' | 'payload'>>
+  ): Promise<StoredGeneratedContent | null> {
+    const store = this.getStore(user.userId);
+    const target = store.generatedContent.find(
+      (c) => c.id === contentId && c.userId === user.userId
+    );
+    if (!target) return null;
+    if (patch.title !== undefined) target.title = patch.title;
+    if (patch.topic !== undefined) target.topic = patch.topic;
+    if (patch.payload !== undefined) target.payload = patch.payload;
+    return target;
+  }
+
+  public async deleteGeneratedContent(
+    user: AuthContextUser,
+    contentId: string
+  ): Promise<boolean> {
+    const store = this.getStore(user.userId);
+    const idx = store.generatedContent.findIndex(
+      (c) => c.id === contentId && c.userId === user.userId
+    );
+    if (idx === -1) return false;
+    store.generatedContent.splice(idx, 1);
+    return true;
+  }
+
   public async saveQuiz(
     user: AuthContextUser,
     input: Omit<StoredQuiz, 'id' | 'userId' | 'createdAt' | 'isDemo'>
@@ -300,6 +444,33 @@ export class DemoStudyRepository implements StudyRepository {
 
   public async listQuizzes(user: AuthContextUser): Promise<StoredQuiz[]> {
     return [...this.getStore(user.userId).quizzes];
+  }
+
+  public async updateQuiz(
+    user: AuthContextUser,
+    quizId: string,
+    patch: Partial<Pick<StoredQuiz, 'title' | 'topic' | 'description' | 'questions'>>
+  ): Promise<StoredQuiz | null> {
+    const store = this.getStore(user.userId);
+    const target = store.quizzes.find(
+      (q) => q.id === quizId && q.userId === user.userId
+    );
+    if (!target) return null;
+    if (patch.title !== undefined) target.title = patch.title;
+    if (patch.topic !== undefined) target.topic = patch.topic;
+    if (patch.description !== undefined) target.description = patch.description;
+    if (patch.questions !== undefined) target.questions = patch.questions;
+    return target;
+  }
+
+  public async deleteQuiz(user: AuthContextUser, quizId: string): Promise<boolean> {
+    const store = this.getStore(user.userId);
+    const idx = store.quizzes.findIndex(
+      (q) => q.id === quizId && q.userId === user.userId
+    );
+    if (idx === -1) return false;
+    store.quizzes.splice(idx, 1);
+    return true;
   }
 
   public async createAttempt(

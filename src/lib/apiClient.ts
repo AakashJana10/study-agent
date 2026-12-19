@@ -34,6 +34,7 @@ export async function apiRequest<T>(
     body?: unknown;
     formData?: FormData;
     accessToken?: string | null;
+    signal?: AbortSignal;
   } = {}
 ): Promise<T> {
   const headers: Record<string, string> = {};
@@ -44,15 +45,42 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${options.accessToken}`;
   }
 
-  const res = await fetch(buildUrl(path), {
-    method: options.method ?? 'GET',
-    headers,
-    body: options.formData
-      ? options.formData
-      : options.body !== undefined
-      ? JSON.stringify(options.body)
-      : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(buildUrl(path), {
+      method: options.method ?? 'GET',
+      headers,
+      signal: options.signal,
+      body: options.formData
+        ? options.formData
+        : options.body !== undefined
+        ? JSON.stringify(options.body)
+        : undefined,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiClientError(
+        499,
+        'REQUEST_CANCELLED',
+        'Generation request was cancelled.',
+        false
+      );
+    }
+    if (options.signal?.aborted) {
+      throw new ApiClientError(
+        499,
+        'REQUEST_CANCELLED',
+        'Generation request was cancelled.',
+        false
+      );
+    }
+    throw new ApiClientError(
+      0,
+      'NETWORK_ERROR',
+      'Unable to reach the ExamMastery backend API server. Verify the Express server is running.',
+      true
+    );
+  }
 
   if (res.status === 204) {
     return undefined as T;
@@ -70,11 +98,25 @@ export async function apiRequest<T>(
 
   if (!res.ok) {
     const errBody = (parsed ?? {}) as ApiErrorBody;
+    const isProxyHtmlError = parsed === null && res.status >= 500;
     throw new ApiClientError(
       res.status,
-      errBody.error?.code || 'API_ERROR',
-      errBody.error?.message || `Request failed with status ${res.status}`,
-      Boolean(errBody.error?.retryable)
+      isProxyHtmlError
+        ? 'BACKEND_UNREACHABLE'
+        : errBody.error?.code || 'API_ERROR',
+      isProxyHtmlError
+        ? 'Backend API server is not reachable. Start the Express server (npm run dev:all) or switch to Mock/Offline mode.'
+        : errBody.error?.message || `Request failed with status ${res.status}`,
+      isProxyHtmlError ? true : Boolean(errBody.error?.retryable)
+    );
+  }
+
+  if (parsed === null && text) {
+    throw new ApiClientError(
+      502,
+      'INVALID_API_RESPONSE',
+      'Received non-JSON response from API endpoint. Ensure the Express backend is running.',
+      true
     );
   }
 

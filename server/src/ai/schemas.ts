@@ -35,6 +35,12 @@ export const GenerateFormatSchema = z.enum([
   'slide_deck',
   'infographic',
   'concept_story',
+  'study_report',
+]);
+
+export const GroundingStatusSchema = z.enum([
+  'grounded',
+  'insufficient_source',
 ]);
 
 export const ChunkReferenceSchema = z.object({
@@ -46,13 +52,18 @@ export const ChunkReferenceSchema = z.object({
 export const generateStudyArtifactRequestSchema = z.object({
   sourceId: z.string().min(1).max(128),
   format: GenerateFormatSchema,
+  exam: z.string().trim().min(2).max(100).optional(),
   subject: SubjectSchema.optional(),
+  chapter: z.string().trim().min(1).max(120).optional(),
   topic: z.string().trim().min(2).max(120).optional(),
+  language: z.string().trim().min(2).max(40).default('English'),
   difficulty: DifficultySchema.optional(),
-  questionCount: z.number().int().min(1).max(8).optional(),
+  itemCount: z.number().int().min(1).max(6).optional(),
+  questionCount: z.number().int().min(1).max(6).optional(),
   provider: ProviderSelectionSchema.optional(),
   allowFallback: z.boolean().optional(),
-  chunkIndices: z.array(z.number().int().min(0)).max(20).optional(),
+  save: z.boolean().optional(),
+  chunkIndices: z.array(z.number().int().min(0)).max(12).optional(),
 });
 
 export const diagnoseMistakeRequestSchema = z.object({
@@ -65,18 +76,22 @@ export const diagnoseMistakeRequestSchema = z.object({
   allowFallback: z.boolean().optional(),
 });
 
-// --- Structured AI Output Schemas (strict JSON Schema compatible) ---
+// --- Structured AI Output Schemas (strict JSON Schema compatible; avoid optional keys) ---
 
 export const generatedQuizSchema = z.object({
   title: z.string().min(3).max(160),
+  chapter: z.string().min(1).max(120),
   topic: z.string().min(2).max(120),
   description: z.string().min(5).max(500),
   estimatedMinutes: z.number().int().min(1).max(60),
+  groundingStatus: GroundingStatusSchema,
+  insufficientReason: z.string().max(400),
   chunkRefs: z.array(ChunkReferenceSchema).min(1),
   questions: z
     .array(
       z.object({
         prompt: z.string().min(10).max(1200),
+        chapter: z.string().min(1).max(120),
         topic: z.string().min(2).max(120),
         difficulty: DifficultySchema,
         options: z
@@ -96,11 +111,15 @@ export const generatedQuizSchema = z.object({
       })
     )
     .min(1)
-    .max(8),
+    .max(6),
 });
 
 export const generatedFlashcardsSchema = z.object({
+  title: z.string().min(3).max(160),
+  chapter: z.string().min(1).max(120),
   topic: z.string().min(2).max(120),
+  groundingStatus: GroundingStatusSchema,
+  insufficientReason: z.string().max(400),
   chunkRefs: z.array(ChunkReferenceSchema).min(1),
   cards: z
     .array(
@@ -108,21 +127,33 @@ export const generatedFlashcardsSchema = z.object({
         topic: z.string().min(2).max(120),
         front: z.string().min(5).max(500),
         back: z.string().min(5).max(800),
-        hint: z.string().min(1).max(300),
+        hint: z.string().max(300),
         formulaLatex: z.string().max(300),
         sourceChunkIndex: z.number().int().min(0),
       })
     )
     .min(1)
-    .max(10),
+    .max(6),
 });
 
 export const generatedStudyNoteSchema = z.object({
   title: z.string().min(3).max(180),
+  chapter: z.string().min(1).max(120),
   topic: z.string().min(2).max(120),
   summary: z.string().min(10).max(600),
   readTimeMinutes: z.number().int().min(1).max(30),
+  groundingStatus: GroundingStatusSchema,
+  insufficientReason: z.string().max(400),
   chunkRefs: z.array(ChunkReferenceSchema).min(1),
+  definitions: z
+    .array(
+      z.object({
+        term: z.string().min(2).max(100),
+        definition: z.string().min(5).max(400),
+      })
+    )
+    .min(1)
+    .max(6),
   keyFormulas: z
     .array(
       z.object({
@@ -131,7 +162,16 @@ export const generatedStudyNoteSchema = z.object({
       })
     )
     .min(1)
-    .max(8),
+    .max(6),
+  commonMistakes: z
+    .array(
+      z.object({
+        mistake: z.string().min(5).max(300),
+        correction: z.string().min(5).max(300),
+      })
+    )
+    .min(1)
+    .max(5),
   sections: z
     .array(
       z.object({
@@ -143,14 +183,17 @@ export const generatedStudyNoteSchema = z.object({
       })
     )
     .min(1)
-    .max(8),
+    .max(6),
 });
 
 export const generatedSlideDeckSchema = z.object({
   title: z.string().min(3).max(180),
+  chapter: z.string().min(1).max(120),
   topic: z.string().min(2).max(120),
   subtitle: z.string().min(5).max(300),
   estimatedMinutes: z.number().int().min(1).max(30),
+  groundingStatus: GroundingStatusSchema,
+  insufficientReason: z.string().max(400),
   chunkRefs: z.array(ChunkReferenceSchema).min(1),
   slides: z
     .array(
@@ -163,18 +206,21 @@ export const generatedSlideDeckSchema = z.object({
         sourceChunkIndex: z.number().int().min(0),
       })
     )
-    .min(2)
-    .max(8),
+    .min(1)
+    .max(6),
 });
 
 export const generatedInfographicSchema = z.object({
   title: z.string().min(3).max(180),
+  chapter: z.string().min(1).max(120),
   topic: z.string().min(2).max(120),
   subtitle: z.string().min(5).max(300),
   layoutType: z.enum(['comparison', 'decision-flow', 'error-matrix']),
   callout: z.string().min(5).max(400),
   leftColumnTitle: z.string().min(2).max(100),
   rightColumnTitle: z.string().min(2).max(100),
+  groundingStatus: GroundingStatusSchema,
+  insufficientReason: z.string().max(400),
   chunkRefs: z.array(ChunkReferenceSchema).min(1),
   nodes: z
     .array(
@@ -187,6 +233,16 @@ export const generatedInfographicSchema = z.object({
       })
     )
     .min(2)
+    .max(6),
+  relationships: z
+    .array(
+      z.object({
+        fromTitle: z.string().min(2).max(120),
+        toTitle: z.string().min(2).max(120),
+        label: z.string().min(2).max(120),
+      })
+    )
+    .min(1)
     .max(6),
   comparisonRows: z
     .array(
@@ -202,21 +258,61 @@ export const generatedInfographicSchema = z.object({
 
 export const generatedConceptStorySchema = z.object({
   title: z.string().min(3).max(180),
+  chapter: z.string().min(1).max(120),
   topic: z.string().min(2).max(120),
   hook: z.string().min(10).max(350),
   readMinutes: z.number().int().min(1).max(20),
+  groundingStatus: GroundingStatusSchema,
+  insufficientReason: z.string().max(400),
   chunkRefs: z.array(ChunkReferenceSchema).min(1),
   chapters: z
     .array(
       z.object({
         stage: z.enum(['Intuition', 'Formal Rule', 'Exam Twist', 'Takeaway']),
         title: z.string().min(3).max(140),
+        visualCue: z.enum(['compass', 'scale', 'zap', 'shield', 'target']),
+        caption: z.string().min(5).max(240),
+        mnemonic: z.string().min(3).max(240),
         narrative: z.string().min(15).max(1000),
         mathHighlight: z.string().max(300),
         trapCheck: z.string().min(5).max(400),
       })
     )
-    .length(4),
+    .min(1)
+    .max(6),
+});
+
+export const generatedStudyReportSchema = z.object({
+  title: z.string().min(3).max(180),
+  exam: z.string().min(2).max(100),
+  chapter: z.string().min(1).max(120),
+  topic: z.string().min(2).max(120),
+  summary: z.string().min(10).max(700),
+  groundingStatus: GroundingStatusSchema,
+  insufficientReason: z.string().max(400),
+  chunkRefs: z.array(ChunkReferenceSchema).min(1),
+  keyTopics: z
+    .array(
+      z.object({
+        topic: z.string().min(2).max(120),
+        importance: z.enum(['Core', 'High-Yield', 'Supporting']),
+        summary: z.string().min(10).max(400),
+      })
+    )
+    .min(1)
+    .max(6),
+  prerequisites: z.array(z.string().min(2).max(200)).min(1).max(6),
+  revisionPriorities: z
+    .array(
+      z.object({
+        priorityRank: z.number().int().min(1).max(6),
+        topic: z.string().min(2).max(120),
+        reason: z.string().min(5).max(350),
+        recommendedMinutes: z.number().int().min(5).max(180),
+      })
+    )
+    .min(1)
+    .max(6),
 });
 
 export const mistakeDiagnosisOutputSchema = z.object({

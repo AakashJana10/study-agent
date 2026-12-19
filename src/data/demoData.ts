@@ -8,6 +8,7 @@ import type {
   SlideDeck,
   Source,
   StudyNote,
+  StudyReport,
   TestAttempt,
 } from '../types';
 
@@ -494,6 +495,26 @@ export const demoStudyNotes: StudyNote[] = [
     readTimeMinutes: 5,
     updatedAt: '2026-12-16',
     isDemo: true,
+    definitions: [
+      {
+        term: 'Odd Function Parity',
+        definition: 'A function satisfying $f(-x) = -f(x)$; its definite integral over any symmetric interval $[-a, a]$ equals $0$.',
+      },
+      {
+        term: 'Strict Discriminant',
+        definition: 'For $ax^2 + bx + c = 0$ with real coefficients, two distinct real roots require $\\Delta = b^2 - 4ac > 0$ strictly.',
+      },
+    ],
+    commonMistakes: [
+      {
+        mistake: 'Assuming $x^3\\cos^2 x + 2$ integrates to $0$ over $[-\\pi/2, \\pi/2]$.',
+        correction: 'Evaluate $f(0) = 2 \\ne 0$ and integrate the constant $+2$ over width $\\pi$ to get $2\\pi$.',
+      },
+      {
+        mistake: 'Solving $k^2 > 16$ as only $k > 4$.',
+        correction: 'Include both tails: $k < -4$ or $k > 4$.',
+      },
+    ],
     keyFormulas: [
       { label: 'Symmetric Interval Split', latex: '\\int_{-a}^{a} f(x)\\,dx = \\int_{-a}^{a} f_{\\text{even}}(x)\\,dx' },
       { label: 'Distinct Roots Condition', latex: '\\Delta = b^2 - 4ac > 0' },
@@ -534,6 +555,26 @@ export const demoStudyNotes: StudyNote[] = [
     readTimeMinutes: 4,
     updatedAt: '2026-12-17',
     isDemo: true,
+    definitions: [
+      {
+        term: 'Odd Function Parity',
+        definition: 'A function satisfying $f(-x) = -f(x)$; its definite integral over any symmetric interval $[-a, a]$ equals $0$.',
+      },
+      {
+        term: 'Strict Discriminant',
+        definition: 'For $ax^2 + bx + c = 0$ with real coefficients, two distinct real roots require $\\Delta = b^2 - 4ac > 0$ strictly.',
+      },
+    ],
+    commonMistakes: [
+      {
+        mistake: 'Assuming $x^3\\cos^2 x + 2$ integrates to $0$ over $[-\\pi/2, \\pi/2]$.',
+        correction: 'Evaluate $f(0) = 2 \\ne 0$ and integrate the constant $+2$ over width $\\pi$ to get $2\\pi$.',
+      },
+      {
+        mistake: 'Solving $k^2 > 16$ as only $k > 4$.',
+        correction: 'Include both tails: $k < -4$ or $k > 4$.',
+      },
+    ],
     keyFormulas: [
       { label: 'Spring Compression', latex: 'mgh = \\frac{1}{2}kx^2' },
       { label: 'Kp vs Kc', latex: 'K_p = K_c(RT)^{\\Delta n_g}' },
@@ -569,6 +610,23 @@ export const demoInfographics: Infographic[] = [
     callout:
       'Re-reading full chapters rarely fixes Calculation Slips or Misread Prompts. Match your fix to the exact mark-loss category.',
     isDemo: true,
+    relationships: [
+      {
+        fromTitle: 'Conceptual Gap',
+        toTitle: 'Formula Recall',
+        label: 'unclear boundary triggers formula slip',
+      },
+      {
+        fromTitle: 'Formula Recall',
+        toTitle: 'Calculation Slip',
+        label: 'rushed recall leaves unfinished roots',
+      },
+      {
+        fromTitle: 'Calculation Slip',
+        toTitle: 'Misread Prompt / Time Pressure',
+        label: 'time loss compounds final-clause errors',
+      },
+    ],
     nodes: [
       {
         id: 'n-1',
@@ -616,6 +674,13 @@ export const demoInfographics: Infographic[] = [
     callout:
       'Equilibrium tracks final extent via $\\Delta n_g$; kinetics tracks time rate via constant $t_{1/2}$.',
     isDemo: true,
+    relationships: [
+      {
+        fromTitle: 'Equilibrium Core',
+        toTitle: 'Kinetics Core',
+        label: 'tracks extent vs time rate',
+      },
+    ],
     nodes: [
       {
         id: 'nk-1',
@@ -668,6 +733,9 @@ export const demoConceptStories: ConceptStory[] = [
         id: 'ch-1',
         stage: 'Intuition',
         title: 'The Visual Balance Scale',
+        visualCue: 'scale',
+        caption: 'Panel 1: An odd curve balances around zero—until a +2 lift shifts every point up.',
+        mnemonic: 'ODD + CONSTANT = CHECK f(0)',
         narrative:
           'Picture the curve $y = x^3 \\cos^2 x$ over $[-\\pi/2, \\pi/2]$. Every positive area on the right has an exact mirror negative area on the left—so their net signed area cancels to zero. Now lift the entire curve upward by $+2$ units.',
         trapCheck: 'Lifting a balanced see-saw by $+2$ across a width of $\\pi$ adds a rectangle of area $2\\pi$!',
@@ -676,6 +744,9 @@ export const demoConceptStories: ConceptStory[] = [
         id: 'ch-2',
         stage: 'Formal Rule',
         title: 'Linearity Separates Odd from Even',
+        visualCue: 'compass',
+        caption: 'Panel 2: Split every sum inside [-a, a] before applying symmetry.',
+        mnemonic: 'SPLIT BEFORE CANCEL',
         narrative:
           'By linearity of integration, split any sum before checking parity. Only terms where $g(-x) = -g(x)$ vanish on $[-a, a]$. Constants satisfy $h(-x) = 2 = h(x)$, making them even.',
         mathHighlight: '\\int_{-\\pi/2}^{\\pi/2} x^3\\cos^2 x\\,dx + \\int_{-\\pi/2}^{\\pi/2} 2\\,dx = 0 + 2\\pi',
@@ -713,6 +784,9 @@ export const demoConceptStories: ConceptStory[] = [
         id: 'ch-w-1',
         stage: 'Intuition',
         title: 'Water at Equal Height Never Flows',
+        visualCue: 'scale',
+        caption: 'Panel 1: Equal divider ratios put both bridge nodes at the same voltage height.',
+        mnemonic: 'EQUAL RATIO = ZERO BRIDGE CURRENT',
         narrative:
           'Think of voltage as water elevation. Current only flows across the middle bridge resistor $R_5$ if one side sits higher than the other. When top and bottom dividers split total voltage identically, both middle nodes sit at the exact same height.',
         trapCheck: 'Equal potential difference = zero current, regardless of whether $R_5$ is $24\\,\\Omega$ or $2400\\,\\Omega$.',
@@ -906,6 +980,64 @@ export const demoMistakes: Mistake[] = [
     status: 'Needs Review',
     reviewCount: 0,
     loggedAt: '2026-12-17',
+    isDemo: true,
+  },
+];
+
+export const demoStudyReports: StudyReport[] = [
+  {
+    id: 'report-demo-1',
+    sourceId: 'src-phy-mechanics',
+    title: 'Demo Study-Summary Report: Mechanics & Calculus High-Trap Priorities',
+    exam: 'STEM Entrance & Mastery Prep',
+    subject: 'Physics',
+    chapter: 'Mechanics, Energy & Definite Integration',
+    topic: 'High-Yield Revision Priorities',
+    summary:
+      'Diagnostic roadmap built from demonstration syllabus sheets emphasizing formula factors, energy-to-compression roots, and symmetric integration bounds.',
+    keyTopics: [
+      {
+        topic: 'Projectile Range & Flight Time',
+        importance: 'Core',
+        summary: 'Relate $R = u^2 \\sin(2\\theta)/g$ cleanly without dropping the factor of $2$.',
+      },
+      {
+        topic: 'Spring Compression Conservation',
+        importance: 'High-Yield',
+        summary: 'Convert $mgh = \\frac{1}{2}kx^2$ and finish with the square root for $x$.',
+      },
+      {
+        topic: 'Symmetric Integrals & Roots',
+        importance: 'Supporting',
+        summary: 'Separate constant terms from odd functions and include both branches of $k^2 > a^2$.',
+      },
+    ],
+    prerequisites: [
+      'Trigonometric double-angle identity $\\sin(2\\theta) = 2\\sin\\theta\\cos\\theta$',
+      'Work-energy theorem & SI unit consistency',
+      'Even/odd parity checks at $x = 0$',
+    ],
+    revisionPriorities: [
+      {
+        priorityRank: 1,
+        topic: 'Projectile Motion Formula Checks',
+        reason: 'Recent Formula Recall slip cost -5 net swing; fast 10-minute drill recovers full marks.',
+        recommendedMinutes: 15,
+      },
+      {
+        priorityRank: 2,
+        topic: 'Discriminant Inequality Tails',
+        reason: 'Conceptual Gap on $k^2 > 16$ negative branch recurs in algebra problems.',
+        recommendedMinutes: 20,
+      },
+      {
+        priorityRank: 3,
+        topic: 'Symmetric Bounds Integration Split',
+        reason: 'Testing $f(0)$ catches constant offsets in under 3 seconds.',
+        recommendedMinutes: 10,
+      },
+    ],
+    createdAt: '2026-12-17',
     isDemo: true,
   },
 ];

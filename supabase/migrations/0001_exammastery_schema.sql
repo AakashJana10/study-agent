@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS public.generated_content (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   source_id uuid REFERENCES public.sources(id) ON DELETE SET NULL,
   content_type text NOT NULL CHECK (
-    content_type IN ('flashcards', 'slide_deck', 'study_note', 'infographic', 'concept_story')
+    content_type IN ('flashcards', 'slide_deck', 'study_note', 'infographic', 'concept_story', 'study_report')
   ),
   subject text NOT NULL CHECK (subject IN ('Physics', 'Chemistry', 'Mathematics', 'Biology')),
   topic text NOT NULL,

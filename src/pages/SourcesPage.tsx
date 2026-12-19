@@ -10,7 +10,9 @@ import {
   Search,
   Sparkles,
   Square,
+  Trash2,
 } from 'lucide-react';
+import { AuthGate } from '../components/AuthGate';
 import {
   EmptyState,
   ErrorState,
@@ -18,18 +20,28 @@ import {
   PageHeader,
   SubjectBadge,
 } from '../components/States';
+import { useOptionalAuth } from '../context/AuthContext';
 import { useStudy } from '../context/StudyContext';
 import type { SourceChunk, SourceKind, SubjectArea } from '../types';
 
 export function SourcesPage() {
+  const auth = useOptionalAuth();
   const {
     sources,
     toggleSourceSelection,
     addSource,
+    deleteSource,
     uploadSourceFile,
     fetchSourceChunks,
     backendConnected,
+    backendInfo,
+    serverSourceIds,
   } = useStudy();
+
+  const needsSignInForUpload = Boolean(
+    (auth?.isSupabaseConfigured || backendInfo?.persistenceMode === 'supabase') &&
+      !auth?.user
+  );
 
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState<SubjectArea | 'All'>('All');
@@ -82,6 +94,10 @@ export function SourcesPage() {
 
     if (!selectedFile) {
       setUploadError('Choose a PDF, TXT, or Markdown file to upload.');
+      return;
+    }
+    if (needsSignInForUpload) {
+      setUploadError('Sign in with your Supabase account before uploading documents.');
       return;
     }
 
@@ -151,7 +167,7 @@ export function SourcesPage() {
       return;
     }
     setExpandedSourceId(sourceId);
-    if (!chunksBySource[sourceId] && backendConnected) {
+    if (!chunksBySource[sourceId] && backendConnected && serverSourceIds.includes(sourceId)) {
       setLoadingChunksFor(sourceId);
       try {
         const chunks = await fetchSourceChunks(sourceId);
@@ -161,6 +177,19 @@ export function SourcesPage() {
       } finally {
         setLoadingChunksFor(null);
       }
+    }
+  };
+
+  const handleDeleteSource = async (sourceId: string) => {
+    try {
+      await deleteSource(sourceId);
+      if (expandedSourceId === sourceId) {
+        setExpandedSourceId(null);
+      }
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Failed to delete source.'
+      );
     }
   };
 
@@ -213,6 +242,14 @@ export function SourcesPage() {
         </div>
       )}
 
+      {needsSignInForUpload && (
+        <AuthGate
+          compact
+          title="Sign in to upload & persist private study documents"
+          description="Supabase authentication is active. Sign in to store uploaded PDFs and chunks in your personal workspace."
+        />
+      )}
+
       {activeForm === 'upload' && (
         <form
           onSubmit={handleUploadSubmit}
@@ -227,6 +264,17 @@ export function SourcesPage() {
               Max 5 MB · Scanned image-only PDFs rejected
             </span>
           </div>
+
+          {!backendConnected && (
+            <div
+              role="note"
+              className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950"
+            >
+              Express backend server is currently offline. Start both frontend and backend with{' '}
+              <code className="font-mono font-semibold">npm run dev:all</code> to extract PDF, TXT, and Markdown files on the server, or use{' '}
+              <strong>Add Quick Note</strong> offline.
+            </div>
+          )}
 
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="block text-xs font-semibold text-[#525C6E] sm:col-span-2">
@@ -305,7 +353,7 @@ export function SourcesPage() {
             </button>
             <button
               type="submit"
-              disabled={uploading}
+              disabled={uploading || needsSignInForUpload}
               className="rounded-xl bg-[#2B59C3] px-5 py-2 text-xs font-bold text-white disabled:opacity-50"
             >
               {uploading ? 'Uploading…' : 'Upload & Extract'}
@@ -419,7 +467,7 @@ export function SourcesPage() {
           />
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {(['All', 'Physics', 'Mathematics', 'Chemistry'] as const).map((sub) => (
+          {(['All', 'Physics', 'Mathematics', 'Chemistry', 'Biology'] as const).map((sub) => (
             <button
               key={sub}
               type="button"
@@ -451,6 +499,7 @@ export function SourcesPage() {
           {filtered.map((source) => {
             const isExpanded = expandedSourceId === source.id;
             const loadedChunks = chunksBySource[source.id];
+            const isServerBacked = serverSourceIds.includes(source.id);
             return (
               <article
                 key={source.id}
@@ -466,29 +515,45 @@ export function SourcesPage() {
                         <FileText className="h-3 w-3" aria-hidden="true" />
                         {source.kind}
                       </span>
-                      {source.isDemo && (
+                      {source.isDemo ? (
                         <span className="rounded-md border border-[#E4DFD3] px-2 py-0.5 text-[11px] font-semibold text-[#525C6E]">
                           Demo
                         </span>
+                      ) : isServerBacked ? (
+                        <span className="rounded-md border border-[#13795B]/30 bg-[#13795B]/10 px-2 py-0.5 text-[11px] font-semibold text-[#13795B]">
+                          Uploaded
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleSourceSelection(source.id)}
+                        aria-pressed={source.selected}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold ${
+                          source.selected
+                            ? 'border-[#13795B] bg-[#13795B]/10 text-[#13795B]'
+                            : 'border-[#E4DFD3] bg-white text-[#525C6E]'
+                        }`}
+                      >
+                        {source.selected ? (
+                          <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>{source.selected ? 'Active' : 'Include'}</span>
+                      </button>
+                      {!source.isDemo && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSource(source.id)}
+                          aria-label={`Delete ${source.title}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#E4DFD3] bg-white text-[#525C6E] hover:border-rose-300 hover:text-rose-700"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleSourceSelection(source.id)}
-                      aria-pressed={source.selected}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold ${
-                        source.selected
-                          ? 'border-[#13795B] bg-[#13795B]/10 text-[#13795B]'
-                          : 'border-[#E4DFD3] bg-white text-[#525C6E]'
-                      }`}
-                    >
-                      {source.selected ? (
-                        <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <span>{source.selected ? 'Active' : 'Include'}</span>
-                    </button>
                   </div>
 
                   <h2 className="mt-3 text-base font-bold text-[#141B29]">
@@ -517,20 +582,35 @@ export function SourcesPage() {
                     </div>
                   </div>
 
-                  {backendConnected && (
-                    <button
-                      type="button"
-                      onClick={() => handleInspectChunks(source.id)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#2B59C3] hover:underline"
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    {backendConnected && isServerBacked ? (
+                      <button
+                        type="button"
+                        onClick={() => handleInspectChunks(source.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#2B59C3] hover:underline"
+                      >
+                        {isExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>{isExpanded ? 'Hide Extracted Chunks' : 'Inspect Chunks'}</span>
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+
+                    <Link
+                      to={`/ai-studio?sourceId=${encodeURIComponent(source.id)}`}
+                      onClick={() => {
+                        if (!source.selected) toggleSourceSelection(source.id);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#D95D39] hover:underline"
                     >
-                      {isExpanded ? (
-                        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <span>{isExpanded ? 'Hide Extracted Chunks' : 'Inspect Chunks'}</span>
-                    </button>
-                  )}
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Open in Studio →</span>
+                    </Link>
+                  </div>
 
                   {isExpanded && (
                     <div className="space-y-2 rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] p-3">

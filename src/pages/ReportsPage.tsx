@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Bar,
   BarChart,
@@ -8,14 +9,22 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, Sparkles, Trash2 } from 'lucide-react';
 import { PageHeader, StatCard } from '../components/States';
+import { StudyReportRenderer } from '../components/StudyReportRenderer';
 import { useStudy } from '../context/StudyContext';
 import type { LossReason, SubjectArea } from '../types';
 
 export function ReportsPage() {
-  const { attempts, mistakes, questions } = useStudy();
+  const { attempts, mistakes, questions, studyReports, deleteSavedArtifact } =
+    useStudy();
   const [copied, setCopied] = useState(false);
+  const [selectedReportId, setSelectedReportId] = useState(
+    studyReports[0]?.id ?? ''
+  );
+
+  const activeReport =
+    studyReports.find((r) => r.id === selectedReportId) ?? studyReports[0];
 
   const reasons: LossReason[] = [
     'Conceptual Gap',
@@ -86,24 +95,77 @@ export function ReportsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Diagnostic Analytics"
+        eyebrow="Diagnostic Analytics & Study Summaries"
         title="Mark-Loss & Mastery Reports"
-        description="See which error patterns cost you the most marks and track accuracy subject by subject."
+        description="Track recurring error patterns and inspect AI-generated study-summary reports with key topics, prerequisites, and revision priorities."
         actions={
-          <button
-            type="button"
-            onClick={handleCopyReport}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#141B29] px-4 py-2 text-sm font-bold text-white"
-          >
-            {copied ? (
-              <Check className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-            ) : (
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            )}
-            <span>{copied ? 'Copied Summary' : 'Copy Text Report'}</span>
-          </button>
+          <>
+            <Link
+              to="/ai-studio?format=study_report"
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#D95D39] px-4 py-2 text-sm font-bold text-white hover:bg-[#B84422]"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span>Generate Study Summary</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleCopyReport}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#141B29] px-4 py-2 text-sm font-bold text-white"
+            >
+              {copied ? (
+                <Check className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+              ) : (
+                <Copy className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>{copied ? 'Copied Summary' : 'Copy Text Report'}</span>
+            </button>
+          </>
         }
       />
+
+      {/* Saved Study-Summary Reports */}
+      {studyReports.length > 0 && (
+        <section className="space-y-4" aria-label="Study-summary reports">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#141B29]">
+              Saved Study-Summary Reports ({studyReports.length})
+            </h2>
+            {activeReport && !activeReport.isDemo && (
+              <button
+                type="button"
+                onClick={() => deleteSavedArtifact(activeReport.id, 'study_report')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delete Report</span>
+              </button>
+            )}
+          </div>
+
+          <div className="study-card flex flex-wrap gap-2 p-4">
+            {studyReports.map((rep) => (
+              <button
+                key={rep.id}
+                type="button"
+                onClick={() => setSelectedReportId(rep.id)}
+                className={`rounded-xl border px-3.5 py-2 text-left text-xs font-semibold transition ${
+                  activeReport?.id === rep.id
+                    ? 'border-[#141B29] bg-[#141B29] text-white'
+                    : 'border-[#E4DFD3] bg-[#FAF8F4] text-[#141B29]'
+                }`}
+              >
+                <div>{rep.title}</div>
+                <div className="mt-0.5 text-[11px] opacity-80">
+                  {rep.subject} · {rep.revisionPriorities.length} priorities
+                  {!rep.isDemo ? ' · AI' : ''}
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {activeReport && <StudyReportRenderer report={activeReport} />}
+        </section>
+      )}
 
       <section className="grid gap-4 sm:grid-cols-3">
         <StatCard

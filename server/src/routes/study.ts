@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { LossReasonSchema, SubjectSchema } from '../ai/schemas.js';
 import type { StudyRepository } from '../persistence/types.js';
 import { AppError } from '../utils/errors.js';
-import { sanitizeText } from '../utils/sanitize.js';
+import { sanitizeGeneratedPayload, sanitizeText } from '../utils/sanitize.js';
 
 const createAttemptSchema = z.object({
   quizId: z.string().nullable().optional(),
@@ -60,6 +60,51 @@ const createScheduleSchema = z.object({
   intervalDays: z.number().int().min(1).max(90).default(1),
 });
 
+const updateGeneratedContentSchema = z.object({
+  title: z.string().trim().min(2).max(180).optional(),
+  topic: z.string().trim().min(2).max(120).optional(),
+  payload: z.record(z.unknown()).optional(),
+});
+
+const updateQuizSchema = z.object({
+  title: z.string().trim().min(2).max(180).optional(),
+  topic: z.string().trim().min(2).max(120).optional(),
+  description: z.string().trim().max(500).optional(),
+  questions: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(128),
+        sourceId: z.string().nullable(),
+        subject: SubjectSchema,
+        chapter: z.string().max(120).optional(),
+        topic: z.string().min(1).max(120),
+        difficulty: z.enum(['Foundation', 'Standard', 'Challenge']),
+        prompt: z.string().min(5).max(1200),
+        options: z
+          .array(
+            z.object({
+              id: z.string().min(1).max(10),
+              label: z.string().min(1).max(10),
+              text: z.string().min(1).max(400),
+            })
+          )
+          .length(4),
+        correctOptionId: z.string().min(1).max(10),
+        explanation: z.string().min(5).max(1600),
+        commonTrap: z.string().min(1).max(600),
+        typicalLossReason: LossReasonSchema,
+        marks: z.number().min(1).max(20),
+        negativeMarks: z.number().min(0).max(10),
+        estimatedSeconds: z.number().int().min(10).max(600),
+        sourceChunkIndex: z.number().int().min(0).optional(),
+        isDemo: z.boolean(),
+      })
+    )
+    .min(1)
+    .max(8)
+    .optional(),
+});
+
 export function createStudyRouter(repository: StudyRepository): Router {
   const router = Router();
 
@@ -96,9 +141,72 @@ export function createStudyRouter(repository: StudyRepository): Router {
     res.json({ quizzes });
   });
 
+  router.patch('/quizzes/:id', async (req, res) => {
+    const parsed = updateQuizSchema.parse(req.body ?? {});
+    const updated = await repository.updateQuiz(
+      req.auth!,
+      String(req.params.id),
+      {
+        title: parsed.title !== undefined ? sanitizeText(parsed.title) : undefined,
+        topic: parsed.topic !== undefined ? sanitizeText(parsed.topic) : undefined,
+        description:
+          parsed.description !== undefined
+            ? sanitizeText(parsed.description)
+            : undefined,
+        questions:
+          parsed.questions !== undefined
+            ? sanitizeGeneratedPayload(parsed.questions)
+            : undefined,
+      }
+    );
+    if (!updated) {
+      throw new AppError(404, 'QUIZ_NOT_FOUND', 'Quiz not found.');
+    }
+    res.json({ quiz: updated });
+  });
+
+  router.delete('/quizzes/:id', async (req, res) => {
+    const removed = await repository.deleteQuiz(req.auth!, String(req.params.id));
+    if (!removed) {
+      throw new AppError(404, 'QUIZ_NOT_FOUND', 'Quiz not found.');
+    }
+    res.status(204).send();
+  });
+
   router.get('/generated-content', async (req, res) => {
     const items = await repository.listGeneratedContent(req.auth!);
     res.json({ items });
+  });
+
+  router.patch('/generated-content/:id', async (req, res) => {
+    const parsed = updateGeneratedContentSchema.parse(req.body ?? {});
+    const updated = await repository.updateGeneratedContent(
+      req.auth!,
+      String(req.params.id),
+      {
+        title: parsed.title !== undefined ? sanitizeText(parsed.title) : undefined,
+        topic: parsed.topic !== undefined ? sanitizeText(parsed.topic) : undefined,
+        payload:
+          parsed.payload !== undefined
+            ? sanitizeGeneratedPayload(parsed.payload)
+            : undefined,
+      }
+    );
+    if (!updated) {
+      throw new AppError(404, 'CONTENT_NOT_FOUND', 'Generated study item not found.');
+    }
+    res.json({ item: updated });
+  });
+
+  router.delete('/generated-content/:id', async (req, res) => {
+    const removed = await repository.deleteGeneratedContent(
+      req.auth!,
+      String(req.params.id)
+    );
+    if (!removed) {
+      throw new AppError(404, 'CONTENT_NOT_FOUND', 'Generated study item not found.');
+    }
+    res.status(204).send();
   });
 
   router.get('/attempts', async (req, res) => {

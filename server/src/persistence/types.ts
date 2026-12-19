@@ -55,7 +55,8 @@ export interface StoredGeneratedContent {
     | 'slide_deck'
     | 'study_note'
     | 'infographic'
-    | 'concept_story';
+    | 'concept_story'
+    | 'study_report';
   subject: SubjectName;
   topic: string;
   title: string;
@@ -71,6 +72,7 @@ export interface StoredQuizQuestion {
   id: string;
   sourceId: string | null;
   subject: SubjectName;
+  chapter?: string;
   topic: string;
   difficulty: DifficultyName;
   prompt: string;
@@ -92,6 +94,7 @@ export interface StoredQuiz {
   sourceId: string | null;
   title: string;
   subject: SubjectName;
+  chapter?: string;
   topic: string;
   description: string;
   difficulty: DifficultyName;
@@ -210,12 +213,24 @@ export interface StudyRepository {
     user: AuthContextUser,
     input: Omit<StoredGeneratedContent, 'id' | 'userId' | 'createdAt' | 'isDemo'>
   ): Promise<StoredGeneratedContent>;
+  updateGeneratedContent(
+    user: AuthContextUser,
+    contentId: string,
+    patch: Partial<Pick<StoredGeneratedContent, 'title' | 'topic' | 'payload'>>
+  ): Promise<StoredGeneratedContent | null>;
+  deleteGeneratedContent(user: AuthContextUser, contentId: string): Promise<boolean>;
   listGeneratedContent(user: AuthContextUser): Promise<StoredGeneratedContent[]>;
 
   saveQuiz(
     user: AuthContextUser,
     input: Omit<StoredQuiz, 'id' | 'userId' | 'createdAt' | 'isDemo'>
   ): Promise<StoredQuiz>;
+  updateQuiz(
+    user: AuthContextUser,
+    quizId: string,
+    patch: Partial<Pick<StoredQuiz, 'title' | 'topic' | 'description' | 'questions'>>
+  ): Promise<StoredQuiz | null>;
+  deleteQuiz(user: AuthContextUser, quizId: string): Promise<boolean>;
   listQuizzes(user: AuthContextUser): Promise<StoredQuiz[]>;
 
   createAttempt(

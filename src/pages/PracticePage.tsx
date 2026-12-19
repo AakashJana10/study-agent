@@ -8,10 +8,13 @@ import {
   CheckCircle2,
   RotateCcw,
   Sparkles,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { MathText } from '../components/MathText';
 import {
+  AiGeneratedBadge,
+  ChunkRefList,
   DemoBadge,
   EmptyState,
   LossReasonBadge,
@@ -36,6 +39,7 @@ export function PracticePage() {
     preferences,
     logMistake,
     recordAttempt,
+    deleteSavedArtifact,
   } = useStudy();
 
   const [selectedQuizId, setSelectedQuizId] = useState<string>(
@@ -167,14 +171,29 @@ export function PracticePage() {
         title="Practice Quiz with Instant Checking"
         description="Select a demonstration set or filter by subject, check each response immediately, read step-by-step KaTeX explanations, and log mark-loss reasons straight to your Mistake Notebook."
         actions={
-          <button
-            type="button"
-            onClick={() => resetSession()}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-sm font-semibold text-[#141B29] hover:bg-[#F3EFE6]"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            <span>Restart Quiz</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {subjectFilter === 'All' && activeQuiz && !activeQuiz.isDemo && (
+              <button
+                type="button"
+                onClick={() => {
+                  deleteSavedArtifact(activeQuiz.id, 'quiz');
+                  resetSession(quizzes.find((q) => q.id !== activeQuiz.id)?.id ?? '', 'All');
+                }}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Delete Quiz</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => resetSession()}
+              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-sm font-semibold text-[#141B29] hover:bg-[#F3EFE6]"
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              <span>Restart Quiz</span>
+            </button>
+          </div>
         }
       />
 
@@ -203,7 +222,7 @@ export function PracticePage() {
 
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs font-bold text-[#525C6E]">Subject:</span>
-            {(['All', 'Physics', 'Mathematics', 'Chemistry'] as const).map((sub) => (
+            {(['All', 'Physics', 'Mathematics', 'Chemistry', 'Biology'] as const).map((sub) => (
               <button
                 key={sub}
                 type="button"
@@ -219,6 +238,22 @@ export function PracticePage() {
             ))}
           </div>
         </div>
+        {subjectFilter === 'All' && activeQuiz && !activeQuiz.isDemo && (
+          <div className="mt-3 border-t border-[#EFEAE0] pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <AiGeneratedBadge />
+              {activeQuiz.chapter && (
+                <span className="rounded-md bg-[#F3EFE6] px-2 py-0.5 text-xs font-semibold text-[#2D3648]">
+                  Chapter: {activeQuiz.chapter}
+                </span>
+              )}
+            </div>
+            <ChunkRefList
+              chunkRefs={activeQuiz.chunkRefs}
+              provider={activeQuiz.provider}
+            />
+          </div>
+        )}
       </section>
 
       {activeQuestions.length === 0 ? (
@@ -318,12 +353,18 @@ export function PracticePage() {
                     Question {currentIndex + 1} of {activeQuestions.length}
                   </span>
                   <SubjectBadge subject={currentQuestion.subject} />
+                  {currentQuestion.chapter && (
+                    <span className="rounded-md bg-[#F3EFE6] px-2 py-0.5 text-xs font-medium text-[#2D3648]">
+                      {currentQuestion.chapter}
+                    </span>
+                  )}
                   <span className="rounded-md bg-[#F3EFE6] px-2 py-0.5 text-xs font-medium text-[#2D3648]">
                     {currentQuestion.topic}
                   </span>
                   <span className="rounded-md border border-[#E4DFD3] px-2 py-0.5 text-xs text-[#525C6E]">
                     {currentQuestion.difficulty}
                   </span>
+                  {!currentQuestion.isDemo && <AiGeneratedBadge />}
                 </div>
                 <span className="font-mono text-xs font-semibold text-[#525C6E]">
                   +{currentQuestion.marks} /{' '}

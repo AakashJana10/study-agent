@@ -18,6 +18,7 @@ export interface RouteGenerationInput<T>
   taskKind: 'source-heavy' | 'fast';
   preferredProvider?: ProviderSelection;
   allowFallback?: boolean;
+  abortSignal?: AbortSignal;
 }
 
 export interface RouteGenerationOutput<T> {
@@ -122,6 +123,14 @@ export class AIRouter {
     while (attempt < maxAttempts) {
       attempt += 1;
       const controller = new AbortController();
+      const onExternalAbort = () => controller.abort();
+      if (input.abortSignal) {
+        if (input.abortSignal.aborted) {
+          controller.abort();
+        } else {
+          input.abortSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
+      }
       const timer = setTimeout(() => controller.abort(), this.config.ai.timeoutMs);
 
       try {
@@ -140,6 +149,11 @@ export class AIRouter {
         return { res, attempts: attempt };
       } catch (err) {
         lastError = err;
+        if (input.abortSignal?.aborted) {
+          throw new AppError(499, 'GENERATION_CANCELLED', 'AI generation was cancelled.', {
+            retryable: false,
+          });
+        }
         const retryable =
           err instanceof TransientAIError ||
           (err instanceof AppError && err.retryable);
@@ -150,6 +164,9 @@ export class AIRouter {
         await sleep(backoffMs);
       } finally {
         clearTimeout(timer);
+        if (input.abortSignal) {
+          input.abortSignal.removeEventListener('abort', onExternalAbort);
+        }
       }
     }
 

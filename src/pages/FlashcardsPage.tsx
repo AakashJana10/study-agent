@@ -6,14 +6,22 @@ import {
   Eye,
   Lightbulb,
   RotateCw,
+  Trash2,
 } from 'lucide-react';
 import { MathBlock, MathText } from '../components/MathText';
-import { EmptyState, PageHeader, SubjectBadge } from '../components/States';
+import {
+  AiGeneratedBadge,
+  ChunkRefList,
+  DemoBadge,
+  EmptyState,
+  PageHeader,
+  SubjectBadge,
+} from '../components/States';
 import { useStudy } from '../context/StudyContext';
 import type { FlashcardConfidence, SubjectArea } from '../types';
 
 export function FlashcardsPage() {
-  const { flashcards, updateFlashcardConfidence } = useStudy();
+  const { flashcards, updateFlashcardConfidence, deleteSavedArtifact } = useStudy();
   const [subjectFilter, setSubjectFilter] = useState<SubjectArea | 'All'>('All');
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -53,11 +61,25 @@ export function FlashcardsPage() {
         eyebrow="Active Recall"
         title="Formula & Trap Flashcards"
         description="Test recall before flipping. Mark shaky cards so high-trap rules stay in daily review."
+        actions={
+          card && !card.isDemo ? (
+            <button
+              type="button"
+              onClick={() =>
+                deleteSavedArtifact(card.contentId ?? card.id, 'flashcards')
+              }
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>Delete Generated Pack</span>
+            </button>
+          ) : undefined
+        }
       />
 
       <section className="study-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap gap-1.5">
-          {(['All', 'Physics', 'Mathematics', 'Chemistry'] as const).map((sub) => (
+          {(['All', 'Physics', 'Mathematics', 'Chemistry', 'Biology'] as const).map((sub) => (
             <button
               key={sub}
               type="button"
@@ -94,16 +116,20 @@ export function FlashcardsPage() {
             className="study-card flex min-h-[290px] flex-col justify-between p-6 sm:p-8"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <SubjectBadge subject={card.subject} />
                 <span className="text-xs font-semibold text-[#525C6E]">
                   {card.topic}
                 </span>
+                {card.isDemo ? <DemoBadge /> : <AiGeneratedBadge />}
               </div>
               <span className="rounded-full bg-[#FAF8F4] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#525C6E] border border-[#E4DFD3]">
                 {card.confidence} · {card.nextReviewLabel}
               </span>
             </div>
+            {!card.isDemo && (
+              <ChunkRefList chunkRefs={card.chunkRefs} provider={card.provider} />
+            )}
 
             <div className="my-6 space-y-4">
               <div className="text-xs font-bold uppercase tracking-wider text-[#525C6E]">

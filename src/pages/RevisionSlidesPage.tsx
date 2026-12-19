@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import useEmblaCarousel from 'embla-carousel-react';
-import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { MathBlock, MathText } from '../components/MathText';
-import { EmptyState, PageHeader, SubjectBadge } from '../components/States';
+import {
+  AiGeneratedBadge,
+  ChunkRefList,
+  DemoBadge,
+  EmptyState,
+  PageHeader,
+  SubjectBadge,
+} from '../components/States';
 import { useStudy } from '../context/StudyContext';
 
 export function RevisionSlidesPage() {
-  const { slideDecks } = useStudy();
+  const { slideDecks, deleteSavedArtifact } = useStudy();
   const [selectedDeckId, setSelectedDeckId] = useState(slideDecks[0]?.id ?? '');
   const [selectedSlideIdx, setSelectedSlideIdx] = useState(0);
 
@@ -56,6 +63,18 @@ export function RevisionSlidesPage() {
         eyebrow="Carousel Revision"
         title="Revision Slides"
         description="Swipe or step through high-yield formula checklists and mark-saving reminders before an exam."
+        actions={
+          !deck.isDemo && (
+            <button
+              type="button"
+              onClick={() => deleteSavedArtifact(deck.id, 'slide_deck')}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>Delete Slide Deck</span>
+            </button>
+          )
+        }
       />
 
       {/* Deck Picker */}
@@ -82,16 +101,23 @@ export function RevisionSlidesPage() {
       {/* Embla Slide Carousel */}
       <section aria-label={deck.title} className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <SubjectBadge subject={deck.subject} />
+            {deck.chapter && (
+              <span className="rounded-md bg-[#F3EFE6] px-2 py-0.5 text-xs font-semibold text-[#2D3648]">
+                {deck.chapter}
+              </span>
+            )}
             <span className="text-xs font-semibold text-[#525C6E]">
               {deck.subtitle}
             </span>
+            {deck.isDemo ? <DemoBadge /> : <AiGeneratedBadge />}
           </div>
           <span className="font-mono text-xs font-bold text-[#141B29]">
             Slide {selectedSlideIdx + 1} / {deck.slides.length}
           </span>
         </div>
+        <ChunkRefList chunkRefs={deck.chunkRefs} provider={deck.provider} />
 
         <div ref={emblaRef} className="overflow-hidden rounded-3xl">
           <div className="flex">

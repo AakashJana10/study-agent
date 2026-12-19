@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Activity, CheckCircle2, LogOut, RotateCcw, Shield, UserCheck } from 'lucide-react';
+import { Activity, CheckCircle2, RotateCcw, Shield } from 'lucide-react';
+import { AuthGate } from '../components/AuthGate';
 import { envConfig } from '../config/env';
 import {
   EmptyState,
@@ -7,7 +8,6 @@ import {
   LoadingState,
   PageHeader,
 } from '../components/States';
-import { useOptionalAuth } from '../context/AuthContext';
 import { useStudy } from '../context/StudyContext';
 import { apiRequest } from '../lib/apiClient';
 
@@ -23,7 +23,6 @@ interface BackendHealthResponse {
 }
 
 export function SettingsPage() {
-  const auth = useOptionalAuth();
   const { preferences, updatePreferences, resetDemoData, backendConnected } =
     useStudy();
 
@@ -31,12 +30,6 @@ export function SettingsPage() {
   const [statePreview, setStatePreview] = useState<
     'none' | 'loading' | 'empty' | 'error'
   >('none');
-
-  // Auth form state (when Supabase is configured)
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authMsg, setAuthMsg] = useState<string | null>(null);
-  const [authErr, setAuthErr] = useState<string | null>(null);
 
   // Backend health inspection
   const [health, setHealth] = useState<BackendHealthResponse | null>(null);
@@ -46,27 +39,6 @@ export function SettingsPage() {
     resetDemoData();
     setResetNotice(true);
     window.setTimeout(() => setResetNotice(false), 3000);
-  };
-
-  const handleAuthSubmit = async (mode: 'signin' | 'signup') => {
-    if (!auth) return;
-    setAuthMsg(null);
-    setAuthErr(null);
-    try {
-      if (mode === 'signin') {
-        await auth.signIn(email, password);
-        setAuthMsg('Signed in with Supabase Authentication.');
-      } else {
-        const res = await auth.signUp(email, password);
-        setAuthMsg(
-          res.needsConfirmation
-            ? 'Check your email to confirm your Supabase account.'
-            : 'Account created and signed in.'
-        );
-      }
-    } catch (err) {
-      setAuthErr(err instanceof Error ? err.message : 'Authentication failed.');
-    }
   };
 
   const handleCheckBackendHealth = async () => {
@@ -207,64 +179,7 @@ export function SettingsPage() {
             </div>
           </dl>
 
-          {auth?.isSupabaseConfigured ? (
-            auth.user ? (
-              <div className="flex items-center justify-between rounded-xl border border-[#13795B]/30 bg-[#13795B]/8 px-4 py-3 text-xs">
-                <div className="flex items-center gap-2">
-                  <UserCheck className="h-4 w-4 text-[#13795B]" aria-hidden="true" />
-                  <span className="font-semibold text-[#141B29]">
-                    Signed in as {auth.user.email}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => auth.signOut()}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#141B29] px-3 py-1.5 font-bold text-white"
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-2.5 rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] p-4">
-                <div className="text-xs font-bold text-[#141B29]">
-                  Sign in with Supabase Auth
-                </div>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@example.com"
-                  className="w-full rounded-lg border border-[#E4DFD3] bg-white px-3 py-2 text-xs"
-                />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
-                  className="w-full rounded-lg border border-[#E4DFD3] bg-white px-3 py-2 text-xs"
-                />
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleAuthSubmit('signin')}
-                    className="rounded-lg bg-[#141B29] px-3.5 py-2 text-xs font-bold text-white"
-                  >
-                    Sign In
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleAuthSubmit('signup')}
-                    className="rounded-lg border border-[#E4DFD3] bg-white px-3.5 py-2 text-xs font-bold text-[#141B29]"
-                  >
-                    Create Account
-                  </button>
-                </div>
-                {authMsg && <p className="text-xs text-[#13795B]">{authMsg}</p>}
-                {authErr && <p className="text-xs text-rose-700">{authErr}</p>}
-              </div>
-            )
-          ) : null}
+          <AuthGate />
 
           <div className="space-y-2 border-t border-[#EFEAE0] pt-3">
             <button

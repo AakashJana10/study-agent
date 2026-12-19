@@ -17,6 +17,13 @@ import type {
   SubjectName,
 } from './types.js';
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string | null | undefined): value is string {
+  return typeof value === 'string' && UUID_REGEX.test(value);
+}
+
 export class SupabaseStudyRepository implements StudyRepository {
   private readonly url: string;
   private readonly anonKey: string;
@@ -84,6 +91,7 @@ export class SupabaseStudyRepository implements StudyRepository {
     user: AuthContextUser,
     sourceId: string
   ): Promise<{ source: StoredSource; chunks: StoredChunk[] } | null> {
+    if (!isUuid(sourceId)) return null;
     const db = this.getUserClient(user);
     const { data: src, error: srcErr } = await db
       .from('sources')
@@ -209,6 +217,7 @@ export class SupabaseStudyRepository implements StudyRepository {
     user: AuthContextUser,
     sourceId: string
   ): Promise<StoredSource | null> {
+    if (!isUuid(sourceId)) return null;
     const db = this.getUserClient(user);
     const { data: current } = await db
       .from('sources')
@@ -232,6 +241,7 @@ export class SupabaseStudyRepository implements StudyRepository {
     user: AuthContextUser,
     sourceId: string
   ): Promise<boolean> {
+    if (!isUuid(sourceId)) return false;
     const db = this.getUserClient(user);
     const { data: existing } = await db
       .from('sources')
@@ -259,7 +269,7 @@ export class SupabaseStudyRepository implements StudyRepository {
       .from('generated_content')
       .insert({
         user_id: user.userId,
-        source_id: input.sourceId,
+        source_id: isUuid(input.sourceId) ? input.sourceId : null,
         content_type: input.contentType,
         subject: input.subject,
         topic: input.topic,
@@ -321,6 +331,69 @@ export class SupabaseStudyRepository implements StudyRepository {
     }));
   }
 
+  public async updateGeneratedContent(
+    user: AuthContextUser,
+    contentId: string,
+    patch: Partial<Pick<StoredGeneratedContent, 'title' | 'topic' | 'payload'>>
+  ): Promise<StoredGeneratedContent | null> {
+    if (!isUuid(contentId)) return null;
+    const db = this.getUserClient(user);
+    const updateFields: Record<string, unknown> = {};
+    if (patch.title !== undefined) updateFields.title = patch.title;
+    if (patch.topic !== undefined) updateFields.topic = patch.topic;
+    if (patch.payload !== undefined) updateFields.payload = patch.payload;
+
+    const { data, error } = await db
+      .from('generated_content')
+      .update(updateFields)
+      .eq('id', contentId)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(500, 'DB_WRITE_FAILED', 'Failed to update generated content.');
+    }
+    if (!data) return null;
+
+    return {
+      id: String(data.id),
+      userId: String(data.user_id),
+      sourceId: data.source_id ? String(data.source_id) : null,
+      contentType: data.content_type as StoredGeneratedContent['contentType'],
+      subject: data.subject as SubjectName,
+      topic: String(data.topic),
+      title: String(data.title),
+      provider: data.provider as StoredGeneratedContent['provider'],
+      modelId: String(data.model_id),
+      chunkRefs: (data.chunk_refs ?? []) as ChunkRef[],
+      payload: (data.payload ?? {}) as Record<string, unknown>,
+      createdAt: String(data.created_at),
+      isDemo: false,
+    };
+  }
+
+  public async deleteGeneratedContent(
+    user: AuthContextUser,
+    contentId: string
+  ): Promise<boolean> {
+    if (!isUuid(contentId)) return false;
+    const db = this.getUserClient(user);
+    const { data: existing } = await db
+      .from('generated_content')
+      .select('id')
+      .eq('id', contentId)
+      .maybeSingle();
+    if (!existing) return false;
+    const { error } = await db
+      .from('generated_content')
+      .delete()
+      .eq('id', contentId);
+    if (error) {
+      throw new AppError(500, 'DB_DELETE_FAILED', 'Failed to delete generated content.');
+    }
+    return true;
+  }
+
   public async saveQuiz(
     user: AuthContextUser,
     input: Omit<StoredQuiz, 'id' | 'userId' | 'createdAt' | 'isDemo'>
@@ -330,7 +403,7 @@ export class SupabaseStudyRepository implements StudyRepository {
       .from('quizzes')
       .insert({
         user_id: user.userId,
-        source_id: input.sourceId,
+        source_id: isUuid(input.sourceId) ? input.sourceId : null,
         title: input.title,
         subject: input.subject,
         topic: input.topic,
@@ -396,6 +469,66 @@ export class SupabaseStudyRepository implements StudyRepository {
     }));
   }
 
+  public async updateQuiz(
+    user: AuthContextUser,
+    quizId: string,
+    patch: Partial<Pick<StoredQuiz, 'title' | 'topic' | 'description' | 'questions'>>
+  ): Promise<StoredQuiz | null> {
+    if (!isUuid(quizId)) return null;
+    const db = this.getUserClient(user);
+    const updateFields: Record<string, unknown> = {};
+    if (patch.title !== undefined) updateFields.title = patch.title;
+    if (patch.topic !== undefined) updateFields.topic = patch.topic;
+    if (patch.description !== undefined) updateFields.description = patch.description;
+    if (patch.questions !== undefined) updateFields.questions = patch.questions;
+
+    const { data, error } = await db
+      .from('quizzes')
+      .update(updateFields)
+      .eq('id', quizId)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(500, 'DB_WRITE_FAILED', 'Failed to update quiz.');
+    }
+    if (!data) return null;
+
+    return {
+      id: String(data.id),
+      userId: String(data.user_id),
+      sourceId: data.source_id ? String(data.source_id) : null,
+      title: String(data.title),
+      subject: data.subject as SubjectName,
+      topic: String(data.topic),
+      description: String(data.description ?? ''),
+      difficulty: data.difficulty as StoredQuiz['difficulty'],
+      estimatedMinutes: Number(data.estimated_minutes),
+      provider: data.provider as StoredQuiz['provider'],
+      modelId: String(data.model_id),
+      chunkRefs: (data.chunk_refs ?? []) as ChunkRef[],
+      questions: (data.questions ?? []) as StoredQuiz['questions'],
+      createdAt: String(data.created_at),
+      isDemo: false,
+    };
+  }
+
+  public async deleteQuiz(user: AuthContextUser, quizId: string): Promise<boolean> {
+    if (!isUuid(quizId)) return false;
+    const db = this.getUserClient(user);
+    const { data: existing } = await db
+      .from('quizzes')
+      .select('id')
+      .eq('id', quizId)
+      .maybeSingle();
+    if (!existing) return false;
+    const { error } = await db.from('quizzes').delete().eq('id', quizId);
+    if (error) {
+      throw new AppError(500, 'DB_DELETE_FAILED', 'Failed to delete quiz.');
+    }
+    return true;
+  }
+
   public async createAttempt(
     user: AuthContextUser,
     input: Omit<StoredTestAttempt, 'id' | 'userId' | 'createdAt' | 'isDemo'>
@@ -405,7 +538,7 @@ export class SupabaseStudyRepository implements StudyRepository {
       .from('test_attempts')
       .insert({
         user_id: user.userId,
-        quiz_id: input.quizId,
+        quiz_id: isUuid(input.quizId) ? input.quizId : null,
         title: input.title,
         mode: input.mode,
         subject: input.subject,
@@ -520,8 +653,8 @@ export class SupabaseStudyRepository implements StudyRepository {
       .from('mistakes')
       .insert({
         user_id: user.userId,
-        attempt_id: input.attemptId,
-        source_id: input.sourceId,
+        attempt_id: isUuid(input.attemptId) ? input.attemptId : null,
+        source_id: isUuid(input.sourceId) ? input.sourceId : null,
         question_id: input.questionId,
         subject: input.subject,
         topic: input.topic,
@@ -578,6 +711,7 @@ export class SupabaseStudyRepository implements StudyRepository {
     mistakeId: string,
     patch: Partial<Pick<StoredMistake, 'status' | 'lossReason' | 'diagnosisNote'>>
   ): Promise<StoredMistake | null> {
+    if (!isUuid(mistakeId)) return null;
     const db = this.getUserClient(user);
     const { data: existing } = await db
       .from('mistakes')
@@ -665,7 +799,7 @@ export class SupabaseStudyRepository implements StudyRepository {
       .from('revision_schedules')
       .insert({
         user_id: user.userId,
-        mistake_id: input.mistakeId,
+        mistake_id: isUuid(input.mistakeId) ? input.mistakeId : null,
         target_type: input.targetType,
         target_ref_id: input.targetRefId,
         interval_days: input.intervalDays,
@@ -700,6 +834,7 @@ export class SupabaseStudyRepository implements StudyRepository {
     user: AuthContextUser,
     scheduleId: string
   ): Promise<StoredRevisionSchedule | null> {
+    if (!isUuid(scheduleId)) return null;
     const db = this.getUserClient(user);
     const { data: existing } = await db
       .from('revision_schedules')

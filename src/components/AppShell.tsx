@@ -10,6 +10,7 @@ import {
   Home,
   LayoutDashboard,
   Layers,
+  LogOut,
   Menu,
   Network,
   NotebookPen,
@@ -21,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { envConfig } from '../config/env';
+import { useOptionalAuth } from '../context/AuthContext';
 import { useStudy } from '../context/StudyContext';
 
 interface NavItem {
@@ -58,9 +60,17 @@ const NAV_GROUPS: NavItem['group'][] = [
 export function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
-  const { mistakes, preferences } = useStudy();
+  const auth = useOptionalAuth();
+  const { mistakes, preferences, backendConnected, backendInfo } = useStudy();
 
   const unresolvedCount = mistakes.filter((m) => m.status !== 'Resolved').length;
+  const modeLabel = auth?.isSupabaseConfigured
+    ? auth.user
+      ? 'Supabase Signed In'
+      : 'Sign In Required'
+    : backendConnected
+    ? `API Live (${backendInfo?.persistenceMode ?? 'demo'})`
+    : 'Offline Demo';
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -146,14 +156,47 @@ export function AppShell() {
         </nav>
 
         <div className="border-t border-[#E4DFD3] p-3.5">
-          <div className="rounded-xl border border-[#E4DFD3] bg-white p-3">
-            <div className="flex items-center justify-between">
+          <div className="rounded-xl border border-[#E4DFD3] bg-white p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-[#141B29]">Mode</span>
-              <span className="rounded-full bg-[#13795B]/10 px-2 py-0.5 text-[11px] font-semibold text-[#13795B]">
-                {envConfig.dataMode === 'demo' ? 'Offline Demo' : 'API Connected'}
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  auth?.isSupabaseConfigured && !auth.user
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-[#13795B]/10 text-[#13795B]'
+                }`}
+              >
+                {modeLabel}
               </span>
             </div>
-            <p className="mt-1.5 text-xs text-[#525C6E] line-clamp-1">
+            {auth?.isSupabaseConfigured && (
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                {auth.user ? (
+                  <>
+                    <span className="truncate text-[#525C6E]" title={auth.user.email ?? undefined}>
+                      {auth.user.email}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => auth.signOut()}
+                      aria-label="Sign out"
+                      className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#D95D39] hover:underline"
+                    >
+                      <LogOut className="h-3 w-3" aria-hidden="true" />
+                      <span>Out</span>
+                    </button>
+                  </>
+                ) : (
+                  <NavLink
+                    to="/settings"
+                    className="font-semibold text-[#2B59C3] hover:underline"
+                  >
+                    Sign in via Settings →
+                  </NavLink>
+                )}
+              </div>
+            )}
+            <p className="text-xs text-[#525C6E] line-clamp-1">
               Target: {preferences.targetExam}
             </p>
           </div>
@@ -172,7 +215,13 @@ export function AppShell() {
         </NavLink>
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-[#D95D39]/25 bg-[#D95D39]/10 px-2 py-0.5 text-[11px] font-semibold text-[#B84422]">
-            Demo
+            {auth?.isSupabaseConfigured
+              ? auth.user
+                ? 'Synced'
+                : 'Auth'
+              : backendConnected
+              ? 'API'
+              : 'Demo'}
           </span>
           <button
             type="button"

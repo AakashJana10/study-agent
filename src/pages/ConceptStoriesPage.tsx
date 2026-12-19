@@ -1,11 +1,19 @@
 import { useState } from 'react';
-import { ArrowRight, BookOpenText, CheckCircle2, ShieldAlert } from 'lucide-react';
-import { MathBlock, MathText } from '../components/MathText';
-import { EmptyState, PageHeader, SubjectBadge } from '../components/States';
+import { ArrowRight, CheckCircle2, Trash2 } from 'lucide-react';
+import { ConceptStoryPanelCard } from '../components/ConceptStoryPanelCard';
+import { MathText } from '../components/MathText';
+import {
+  AiGeneratedBadge,
+  ChunkRefList,
+  DemoBadge,
+  EmptyState,
+  PageHeader,
+  SubjectBadge,
+} from '../components/States';
 import { useStudy } from '../context/StudyContext';
 
 export function ConceptStoriesPage() {
-  const { conceptStories } = useStudy();
+  const { conceptStories, deleteSavedArtifact } = useStudy();
   const [selectedStoryId, setSelectedStoryId] = useState(
     conceptStories[0]?.id ?? ''
   );
@@ -20,24 +28,37 @@ export function ConceptStoriesPage() {
         <PageHeader
           eyebrow="Intuition Walkthroughs"
           title="Concept Stories"
-          description="Step-by-step written narratives connecting visual intuition to formal exam traps."
+          description="Step-by-step comic panel narratives connecting intuition to formal exam traps."
         />
         <EmptyState
           title="No concept stories available"
-          description="Restore demo content in Settings to inspect concept walkthroughs."
+          description="Generate a Concept Story/Comic in AI Studio or restore demo content in Settings."
         />
       </div>
     );
   }
 
-  const chapter = story.chapters[activeChapterIdx] ?? story.chapters[0];
+  const safeIdx = Math.min(activeChapterIdx, Math.max(0, story.chapters.length - 1));
+  const chapter = story.chapters[safeIdx] ?? story.chapters[0];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Written Concept Walkthroughs"
+        eyebrow="Concept Stories & Comics"
         title="Concept Stories"
-        description="Build deep intuition for tricky concepts step-by-step—from mental picture to formal math and classic exam twists."
+        description="Educational panel scripts with visual cues, captions, and mnemonics—from intuition to formal math and exam twists."
+        actions={
+          !story.isDemo && (
+            <button
+              type="button"
+              onClick={() => deleteSavedArtifact(story.id, 'concept_story')}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>Delete Story</span>
+            </button>
+          )
+        }
       />
 
       <section className="study-card flex flex-wrap gap-2 p-4" aria-label="Select concept story">
@@ -57,7 +78,8 @@ export function ConceptStoriesPage() {
           >
             <div>{item.title}</div>
             <div className="mt-0.5 text-[11px] opacity-80">
-              {item.subject} · {item.chapters.length} steps · {item.readMinutes} min
+              {item.subject} · {item.chapters.length} panels · {item.readMinutes} min
+              {!item.isDemo ? ' · AI' : ''}
             </div>
           </button>
         ))}
@@ -67,9 +89,15 @@ export function ConceptStoriesPage() {
         <div className="border-b border-[#EFEAE0] pb-4">
           <div className="flex flex-wrap items-center gap-2">
             <SubjectBadge subject={story.subject} />
+            {story.chapter && (
+              <span className="rounded-md bg-[#F3EFE6] px-2 py-0.5 text-xs font-semibold text-[#2D3648]">
+                {story.chapter}
+              </span>
+            )}
             <span className="text-xs font-semibold text-[#525C6E]">
               {story.topic}
             </span>
+            {story.isDemo ? <DemoBadge /> : <AiGeneratedBadge />}
           </div>
           <h2 className="mt-3 text-xl font-extrabold text-[#141B29]">
             {story.title}
@@ -77,19 +105,20 @@ export function ConceptStoriesPage() {
           <p className="mt-1.5 text-sm italic text-[#525C6E]">
             <MathText text={story.hook} />
           </p>
+          <ChunkRefList chunkRefs={story.chunkRefs} provider={story.provider} />
         </div>
 
-        {/* Stage Stepper */}
+        {/* Panel Stepper */}
         <div className="grid gap-2 sm:grid-cols-4" role="tablist" aria-label="Story stages">
           {story.chapters.map((ch, idx) => (
             <button
               key={ch.id}
               type="button"
               role="tab"
-              aria-selected={idx === activeChapterIdx}
+              aria-selected={idx === safeIdx}
               onClick={() => setActiveChapterIdx(idx)}
               className={`rounded-xl border p-3 text-left transition ${
-                idx === activeChapterIdx
+                idx === safeIdx
                   ? 'border-[#D95D39] bg-[#D95D39]/8 ring-1 ring-[#D95D39]'
                   : 'border-[#E4DFD3] bg-[#FAF8F4] hover:bg-[#EFEAE0]'
               }`}
@@ -104,59 +133,26 @@ export function ConceptStoriesPage() {
           ))}
         </div>
 
-        {/* Active Chapter Body */}
         {chapter && (
-          <div className="rounded-2xl border border-[#E4DFD3] bg-[#FAF8F4] p-5 sm:p-6 space-y-4">
-            <div className="flex items-center gap-2">
-              <BookOpenText className="h-5 w-5 text-[#2B59C3]" aria-hidden="true" />
-              <span className="font-mono text-xs font-bold uppercase text-[#2B59C3]">
-                {chapter.stage}
-              </span>
-            </div>
-
-            <h3 className="text-lg font-extrabold text-[#141B29]">
-              {chapter.title}
-            </h3>
-
-            <p className="text-sm leading-relaxed text-[#2D3648] sm:text-base">
-              <MathText text={chapter.narrative} />
-            </p>
-
-            {chapter.mathHighlight && (
-              <div className="rounded-xl border border-[#E4DFD3] bg-white p-3">
-                <MathBlock latex={chapter.mathHighlight} />
-              </div>
-            )}
-
-            <div className="flex items-start gap-2 rounded-xl border border-[#13795B]/25 bg-[#13795B]/8 p-3.5 text-xs text-[#141B29]">
-              <ShieldAlert
-                className="mt-0.5 h-4 w-4 shrink-0 text-[#13795B]"
-                aria-hidden="true"
-              />
-              <div>
-                <strong>Trap Check: </strong>
-                <MathText text={chapter.trapCheck} />
-              </div>
-            </div>
-          </div>
+          <ConceptStoryPanelCard chapter={chapter} panelNumber={safeIdx + 1} />
         )}
 
         <div className="flex items-center justify-between pt-2">
           <button
             type="button"
-            disabled={activeChapterIdx === 0}
+            disabled={safeIdx === 0}
             onClick={() => setActiveChapterIdx((i) => Math.max(0, i - 1))}
             className="rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-xs font-bold text-[#141B29] disabled:opacity-40"
           >
-            Previous Stage
+            Previous Panel
           </button>
-          {activeChapterIdx + 1 < story.chapters.length ? (
+          {safeIdx + 1 < story.chapters.length ? (
             <button
               type="button"
               onClick={() => setActiveChapterIdx((i) => i + 1)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#141B29] px-4 py-2 text-xs font-bold text-white"
             >
-              <span>Next Stage</span>
+              <span>Next Panel</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           ) : (

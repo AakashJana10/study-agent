@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type RequestHandler } from 'express';
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 import type { AIRouter } from '../ai/aiRouter.js';
 import {
   SYSTEM_SECURITY_BOUNDARY,
@@ -8,6 +8,9 @@ import {
   buildStudyGenerationPrompt,
 } from '../ai/promptBuilder.js';
 import {
+  DifficultySchema,
+  GenerateFormatSchema,
+  SubjectSchema,
   diagnoseMistakeRequestSchema,
   generateStudyArtifactRequestSchema,
   generatedConceptStorySchema,
@@ -16,12 +19,14 @@ import {
   generatedQuizSchema,
   generatedSlideDeckSchema,
   generatedStudyNoteSchema,
+  generatedStudyReportSchema,
   mistakeDiagnosisOutputSchema,
   type GenerateFormat,
 } from '../ai/schemas.js';
 import type { StudyRepository } from '../persistence/types.js';
 import { AppError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
+import { sanitizeGeneratedPayload } from '../utils/sanitize.js';
 
 const FORMAT_SCHEMA_MAP: Record<GenerateFormat, ZodType<unknown>> = {
   quiz: generatedQuizSchema,
@@ -30,6 +35,7 @@ const FORMAT_SCHEMA_MAP: Record<GenerateFormat, ZodType<unknown>> = {
   slide_deck: generatedSlideDeckSchema,
   infographic: generatedInfographicSchema,
   concept_story: generatedConceptStorySchema,
+  study_report: generatedStudyReportSchema,
 };
 
 const SOURCE_HEAVY_FORMATS = new Set<GenerateFormat>([
@@ -38,7 +44,18 @@ const SOURCE_HEAVY_FORMATS = new Set<GenerateFormat>([
   'slide_deck',
   'infographic',
   'concept_story',
+  'study_report',
 ]);
+
+const saveStudioDraftSchema = z.object({
+  sourceId: z.string().min(1).max(128).nullable().optional(),
+  format: GenerateFormatSchema,
+  subject: SubjectSchema,
+  difficulty: DifficultySchema.default('Standard'),
+  provider: z.enum(['gemini', 'groq', 'mock', 'demo']).default('mock'),
+  modelId: z.string().min(1).max(120).default('exammastery-mock-v1'),
+  payload: z.record(z.unknown()),
+});
 
 export function createAIRouter(
   aiRouter: AIRouter,
@@ -48,6 +65,13 @@ export function createAIRouter(
   const router = Router();
 
   router.post('/generate', aiLimiter, async (req, res) => {
+    const reqAbort = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        reqAbort.abort();
+      }
+    });
+
     const input = generateStudyArtifactRequestSchema.parse(req.body ?? {});
     const found = await repository.getSourceWithChunks(req.auth!, input.sourceId);
 
@@ -77,18 +101,24 @@ export function createAIRouter(
           ];
 
     const subject = input.subject ?? found.source.subject;
-    const topic =
-      input.topic || found.source.topics[0] || found.source.title;
+    const chapter =
+      input.chapter || input.topic || found.source.topics[0] || found.source.title;
+    const topic = input.topic || chapter;
+    const exam = input.exam || 'STEM Entrance & Mastery Prep';
+    const language = input.language || 'English';
     const difficulty = input.difficulty ?? 'Standard';
-    const questionCount = input.questionCount ?? 3;
+    const itemCount = input.itemCount ?? input.questionCount ?? 3;
 
     const userPrompt = buildStudyGenerationPrompt({
       format: input.format,
       sourceTitle: found.source.title,
+      exam,
       subject,
+      chapter,
       topic,
+      language,
       difficulty,
-      questionCount,
+      itemCount,
       chunks: usableChunks,
     });
 
@@ -99,6 +129,7 @@ export function createAIRouter(
       taskKind: isSourceHeavy ? 'source-heavy' : 'fast',
       preferredProvider: input.provider,
       allowFallback: input.allowFallback,
+      abortSignal: reqAbort.signal,
       schemaName: `exammastery_${input.format}`,
       schema: FORMAT_SCHEMA_MAP[input.format],
       systemPrompt: SYSTEM_SECURITY_BOUNDARY,
@@ -107,13 +138,31 @@ export function createAIRouter(
         kind: 'generate',
         format: input.format,
         sourceTitle: found.source.title,
+        exam,
         subject,
+        chapter,
         topic,
+        language,
         difficulty,
-        questionCount,
+        itemCount,
+        questionCount: itemCount,
         chunks: usableChunks,
       },
     });
+
+    if (reqAbort.signal.aborted) {
+      return;
+    }
+
+    const payloadRecord = routed.data as Record<string, unknown>;
+    const groundingStatus =
+      payloadRecord.groundingStatus === 'insufficient_source'
+        ? 'insufficient_source'
+        : 'grounded';
+    const insufficientReason =
+      typeof payloadRecord.insufficientReason === 'string'
+        ? payloadRecord.insufficientReason
+        : '';
 
     logger.info('ai.generated', {
       userId: req.auth!.userId,
@@ -123,14 +172,17 @@ export function createAIRouter(
       modelId: routed.modelId,
       fallbackUsed: routed.fallbackUsed,
       chunkCount: usableChunks.length,
+      groundingStatus,
+      saved: input.save !== false,
     });
 
     if (input.format === 'quiz') {
       const quizData = generatedQuizSchema.parse(routed.data);
-      const savedQuiz = await repository.saveQuiz(req.auth!, {
+      const draftQuiz = {
         sourceId: found.source.id,
         title: quizData.title,
         subject,
+        chapter: quizData.chapter,
         topic: quizData.topic,
         description: quizData.description,
         difficulty,
@@ -138,10 +190,116 @@ export function createAIRouter(
         provider: routed.providerUsed,
         modelId: routed.modelId,
         chunkRefs: quizData.chunkRefs,
+        groundingStatus: quizData.groundingStatus,
+        insufficientReason: quizData.insufficientReason,
         questions: quizData.questions.map((q) => ({
           id: `q-${randomUUID().slice(0, 8)}`,
           sourceId: found.source.id,
           subject,
+          chapter: q.chapter,
+          topic: q.topic,
+          difficulty: q.difficulty,
+          prompt: q.prompt,
+          options: q.options,
+          correctOptionId: q.correctOptionId,
+          explanation: q.explanation,
+          commonTrap: q.commonTrap,
+          typicalLossReason: q.typicalLossReason,
+          marks: 4,
+          negativeMarks: 1,
+          estimatedSeconds: 60,
+          sourceChunkIndex: q.sourceChunkIndex,
+          isDemo: false,
+        })),
+      };
+
+      const meta = {
+        providerUsed: routed.providerUsed,
+        modelId: routed.modelId,
+        fallbackUsed: routed.fallbackUsed,
+        attempts: routed.attempts,
+        chunkRefs: quizData.chunkRefs,
+        groundingStatus: quizData.groundingStatus,
+        insufficientReason: quizData.insufficientReason,
+      };
+
+      if (input.save === false) {
+        res.status(200).json({ format: 'quiz', draft: draftQuiz, meta });
+        return;
+      }
+
+      const savedQuiz = await repository.saveQuiz(req.auth!, draftQuiz);
+      res.status(201).json({ format: 'quiz', item: savedQuiz, meta });
+      return;
+    }
+
+    const chunkRefs = Array.isArray(payloadRecord.chunkRefs)
+      ? (payloadRecord.chunkRefs as {
+          chunkIndex: number;
+          pageNumber: number | null;
+          excerpt: string;
+        }[])
+      : [];
+    const title =
+      typeof payloadRecord.title === 'string'
+        ? payloadRecord.title
+        : `${topic} (${input.format})`;
+
+    const draftContent = {
+      sourceId: found.source.id,
+      contentType: input.format,
+      subject,
+      topic: typeof payloadRecord.topic === 'string' ? payloadRecord.topic : topic,
+      title,
+      provider: routed.providerUsed,
+      modelId: routed.modelId,
+      chunkRefs,
+      payload: payloadRecord,
+    };
+
+    const meta = {
+      providerUsed: routed.providerUsed,
+      modelId: routed.modelId,
+      fallbackUsed: routed.fallbackUsed,
+      attempts: routed.attempts,
+      chunkRefs,
+      groundingStatus,
+      insufficientReason,
+    };
+
+    if (input.save === false) {
+      res.status(200).json({ format: input.format, draft: draftContent, meta });
+      return;
+    }
+
+    const savedContent = await repository.saveGeneratedContent(req.auth!, draftContent);
+    res.status(201).json({ format: input.format, item: savedContent, meta });
+  });
+
+  router.post('/save', async (req, res) => {
+    const input = saveStudioDraftSchema.parse(req.body ?? {});
+    const sanitizedPayload = sanitizeGeneratedPayload(input.payload);
+
+    if (input.format === 'quiz') {
+      const parsedQuiz = generatedQuizSchema.parse(sanitizedPayload);
+      const sourceId = input.sourceId ?? null;
+      const savedQuiz = await repository.saveQuiz(req.auth!, {
+        sourceId,
+        title: parsedQuiz.title,
+        subject: input.subject,
+        chapter: parsedQuiz.chapter,
+        topic: parsedQuiz.topic,
+        description: parsedQuiz.description,
+        difficulty: input.difficulty,
+        estimatedMinutes: parsedQuiz.estimatedMinutes,
+        provider: input.provider,
+        modelId: input.modelId,
+        chunkRefs: parsedQuiz.chunkRefs,
+        questions: parsedQuiz.questions.map((q) => ({
+          id: `q-${randomUUID().slice(0, 8)}`,
+          sourceId,
+          subject: input.subject,
+          chapter: q.chapter,
           topic: q.topic,
           difficulty: q.difficulty,
           prompt: q.prompt,
@@ -157,58 +315,38 @@ export function createAIRouter(
           isDemo: false,
         })),
       });
-
-      res.status(201).json({
-        format: 'quiz',
-        item: savedQuiz,
-        meta: {
-          providerUsed: routed.providerUsed,
-          modelId: routed.modelId,
-          fallbackUsed: routed.fallbackUsed,
-          attempts: routed.attempts,
-          chunkRefs: quizData.chunkRefs,
-        },
-      });
+      res.status(201).json({ format: 'quiz', item: savedQuiz });
       return;
     }
 
-    const payloadRecord = routed.data as Record<string, unknown>;
-    const chunkRefs = Array.isArray(payloadRecord.chunkRefs)
-      ? (payloadRecord.chunkRefs as {
+    const validatedPayload = FORMAT_SCHEMA_MAP[input.format].parse(
+      sanitizedPayload
+    ) as Record<string, unknown>;
+    const chunkRefs = Array.isArray(validatedPayload.chunkRefs)
+      ? (validatedPayload.chunkRefs as {
           chunkIndex: number;
           pageNumber: number | null;
           excerpt: string;
         }[])
       : [];
-    const title =
-      typeof payloadRecord.title === 'string'
-        ? payloadRecord.title
-        : `${topic} (${input.format})`;
-
     const savedContent = await repository.saveGeneratedContent(req.auth!, {
-      sourceId: found.source.id,
+      sourceId: input.sourceId ?? null,
       contentType: input.format,
-      subject,
+      subject: input.subject,
       topic:
-        typeof payloadRecord.topic === 'string' ? payloadRecord.topic : topic,
-      title,
-      provider: routed.providerUsed,
-      modelId: routed.modelId,
+        typeof validatedPayload.topic === 'string'
+          ? validatedPayload.topic
+          : 'Study Synthesis',
+      title:
+        typeof validatedPayload.title === 'string'
+          ? validatedPayload.title
+          : 'Generated Study Content',
+      provider: input.provider,
+      modelId: input.modelId,
       chunkRefs,
-      payload: payloadRecord,
+      payload: validatedPayload,
     });
-
-    res.status(201).json({
-      format: input.format,
-      item: savedContent,
-      meta: {
-        providerUsed: routed.providerUsed,
-        modelId: routed.modelId,
-        fallbackUsed: routed.fallbackUsed,
-        attempts: routed.attempts,
-        chunkRefs,
-      },
-    });
+    res.status(201).json({ format: input.format, item: savedContent });
   });
 
   router.post('/diagnose-mistake', aiLimiter, async (req, res) => {

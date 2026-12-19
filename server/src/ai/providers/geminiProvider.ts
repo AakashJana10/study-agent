@@ -94,6 +94,7 @@ export class GeminiProvider implements AIProvider {
           responseJsonSchema: jsonSchema as Record<string, unknown>,
           abortSignal: params.signal,
           temperature: 0.25,
+          maxOutputTokens: 2048,
         },
       });
 

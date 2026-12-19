@@ -59,6 +59,7 @@ export interface Question {
   id: string;
   sourceId: string;
   subject: SubjectArea;
+  chapter?: string;
   topic: string;
   difficulty: DifficultyLevel;
   prompt: string;
@@ -76,8 +77,10 @@ export interface Question {
 
 export interface Quiz {
   id: string;
+  sourceId?: string | null;
   title: string;
   subject: SubjectArea;
+  chapter?: string;
   topic: string;
   description: string;
   difficulty: DifficultyLevel;
@@ -86,6 +89,8 @@ export interface Quiz {
   provider?: string;
   modelId?: string;
   chunkRefs?: ChunkRef[];
+  groundingStatus?: 'grounded' | 'insufficient_source';
+  insufficientReason?: string;
   isDemo: boolean;
 }
 
@@ -94,6 +99,7 @@ export type FlashcardConfidence = 'new' | 'shaky' | 'got-it' | 'mastered';
 export interface Flashcard {
   id: string;
   sourceId: string;
+  contentId?: string;
   subject: SubjectArea;
   topic: string;
   front: string;
@@ -103,6 +109,8 @@ export interface Flashcard {
   confidence: FlashcardConfidence;
   nextReviewLabel: string;
   sourceChunkIndex?: number;
+  provider?: string;
+  chunkRefs?: ChunkRef[];
   isDemo: boolean;
 }
 
@@ -118,14 +126,18 @@ export interface SlideItem {
 
 export interface SlideDeck {
   id: string;
+  sourceId?: string | null;
   title: string;
   subject: SubjectArea;
+  chapter?: string;
   topic: string;
   subtitle: string;
   estimatedMinutes: number;
   slides: SlideItem[];
   chunkRefs?: ChunkRef[];
   provider?: string;
+  groundingStatus?: 'grounded' | 'insufficient_source';
+  insufficientReason?: string;
   isDemo: boolean;
 }
 
@@ -138,18 +150,34 @@ export interface StudyNoteSection {
   sourceChunkIndex?: number;
 }
 
+export interface StudyNoteDefinition {
+  term: string;
+  definition: string;
+}
+
+export interface StudyNoteCommonMistake {
+  mistake: string;
+  correction: string;
+}
+
 export interface StudyNote {
   id: string;
+  sourceId?: string | null;
   title: string;
   subject: SubjectArea;
+  chapter?: string;
   topic: string;
   summary: string;
   readTimeMinutes: number;
   updatedAt: string;
+  definitions?: StudyNoteDefinition[];
+  commonMistakes?: StudyNoteCommonMistake[];
   sections: StudyNoteSection[];
   keyFormulas: { label: string; latex: string }[];
   chunkRefs?: ChunkRef[];
   provider?: string;
+  groundingStatus?: 'grounded' | 'insufficient_source';
+  insufficientReason?: string;
   isDemo: boolean;
 }
 
@@ -162,6 +190,12 @@ export interface InfographicNode {
   tone: 'terracotta' | 'teal' | 'cobalt' | 'amber';
 }
 
+export interface InfographicRelationship {
+  fromTitle: string;
+  toTitle: string;
+  label: string;
+}
+
 export interface InfographicComparisonRow {
   criterion: string;
   leftValue: string;
@@ -170,8 +204,10 @@ export interface InfographicComparisonRow {
 
 export interface Infographic {
   id: string;
+  sourceId?: string | null;
   title: string;
   subject: SubjectArea;
+  chapter?: string;
   topic: string;
   subtitle: string;
   layoutType: 'comparison' | 'decision-flow' | 'error-matrix';
@@ -179,9 +215,12 @@ export interface Infographic {
   leftColumnTitle?: string;
   rightColumnTitle?: string;
   nodes: InfographicNode[];
+  relationships?: InfographicRelationship[];
   comparisonRows?: InfographicComparisonRow[];
   chunkRefs?: ChunkRef[];
   provider?: string;
+  groundingStatus?: 'grounded' | 'insufficient_source';
+  insufficientReason?: string;
   isDemo: boolean;
 }
 
@@ -189,6 +228,9 @@ export interface ConceptStoryChapter {
   id: string;
   stage: 'Intuition' | 'Formal Rule' | 'Exam Twist' | 'Takeaway';
   title: string;
+  visualCue?: 'compass' | 'scale' | 'zap' | 'shield' | 'target';
+  caption?: string;
+  mnemonic?: string;
   narrative: string;
   mathHighlight?: string;
   trapCheck: string;
@@ -196,14 +238,51 @@ export interface ConceptStoryChapter {
 
 export interface ConceptStory {
   id: string;
+  sourceId?: string | null;
   title: string;
   subject: SubjectArea;
+  chapter?: string;
   topic: string;
   hook: string;
   readMinutes: number;
   chapters: ConceptStoryChapter[];
   chunkRefs?: ChunkRef[];
   provider?: string;
+  groundingStatus?: 'grounded' | 'insufficient_source';
+  insufficientReason?: string;
+  isDemo: boolean;
+}
+
+export interface StudyReportKeyTopic {
+  topic: string;
+  importance: 'Core' | 'High-Yield' | 'Supporting';
+  summary: string;
+}
+
+export interface StudyReportPriority {
+  priorityRank: number;
+  topic: string;
+  reason: string;
+  recommendedMinutes: number;
+}
+
+export interface StudyReport {
+  id: string;
+  sourceId?: string | null;
+  title: string;
+  exam: string;
+  subject: SubjectArea;
+  chapter: string;
+  topic: string;
+  summary: string;
+  keyTopics: StudyReportKeyTopic[];
+  prerequisites: string[];
+  revisionPriorities: StudyReportPriority[];
+  chunkRefs?: ChunkRef[];
+  provider?: string;
+  groundingStatus?: 'grounded' | 'insufficient_source';
+  insufficientReason?: string;
+  createdAt: string;
   isDemo: boolean;
 }
 

@@ -64,9 +64,13 @@ export class MockAIProvider implements AIProvider {
       kind?: 'generate' | 'diagnose';
       format?: GenerateFormat;
       sourceTitle?: string;
+      exam?: string;
       subject?: string;
+      chapter?: string;
       topic?: string;
+      language?: string;
       difficulty?: 'Foundation' | 'Standard' | 'Challenge';
+      itemCount?: number;
       questionCount?: number;
       chunks?: ExtractedChunkInput[];
       yourAnswer?: string;
@@ -97,9 +101,28 @@ export class MockAIProvider implements AIProvider {
     ];
     const primaryChunk = chunks[0];
     const secondaryChunk = chunks[1] ?? primaryChunk;
-    const topic = ctx.topic || 'Source Mastery Check';
+    const exam = ctx.exam || 'STEM Entrance & Mastery Prep';
+    const chapter = ctx.chapter || ctx.topic || 'Core Chapter';
+    const topic = ctx.topic || chapter;
+    const language = ctx.language || 'English';
     const sourceTitle = ctx.sourceTitle || 'Uploaded Study Source';
     const difficulty = ctx.difficulty || 'Standard';
+    const requestedCount = Math.min(
+      6,
+      Math.max(1, ctx.itemCount ?? ctx.questionCount ?? 2)
+    );
+
+    const combinedChars = chunks.reduce(
+      (sum, c) => sum + c.content.replace(/\s+/g, '').length,
+      0
+    );
+    const isInsufficient = combinedChars < 45;
+    const groundingStatus = isInsufficient ? 'insufficient_source' : 'grounded';
+    const insufficientReason = isInsufficient
+      ? `The selected source ("${sourceTitle}") contains only ${combinedChars} non-whitespace characters, which is not enough grounded detail to build full ${chapter} material without inventing unverified facts.`
+      : '';
+
+    const langTag = language !== 'English' ? ` [${language}]` : '';
 
     const chunkRefs = chunks.slice(0, 3).map((c) => ({
       chunkIndex: c.chunkIndex,
@@ -116,7 +139,7 @@ export class MockAIProvider implements AIProvider {
 
     switch (ctx.format) {
       case 'quiz': {
-        const count = Math.min(4, Math.max(1, ctx.questionCount ?? 2));
+        const count = isInsufficient ? 1 : requestedCount;
         const questions = Array.from({ length: count }, (_, idx) => {
           const refChunk = idx % 2 === 0 ? primaryChunk : secondaryChunk;
           const refSnippet = refChunk.content
@@ -124,7 +147,10 @@ export class MockAIProvider implements AIProvider {
             .trim()
             .slice(0, 90);
           return {
-            prompt: `Based on "${sourceTitle}" (${topic}, Q${idx + 1}): Which check prevents the common trap highlighted in "${refSnippet}"?`,
+            prompt: isInsufficient
+              ? `Source Sufficiency Check (${sourceTitle}): What is needed before generating ${chapter} questions?`
+              : `${langTag ? `${langTag} ` : ''}Based on "${sourceTitle}" (${chapter}, Q${idx + 1}): Which check prevents the common trap highlighted in "${refSnippet}"?`,
+            chapter,
             topic,
             difficulty,
             options: [
@@ -132,23 +158,30 @@ export class MockAIProvider implements AIProvider {
               {
                 id: 'b',
                 label: 'B',
-                text: `Verify boundary conditions and conserved quantities (${topic})`,
+                text: isInsufficient
+                  ? 'Upload fuller chapter text or notes with complete derivations'
+                  : `Verify boundary conditions and conserved quantities (${topic})`,
               },
               { id: 'c', label: 'C', text: 'Assume symmetric cancellation applies to constants too' },
               { id: 'd', label: 'D', text: 'Reverse products and reactants before applying exponents' },
             ],
             correctOptionId: 'b',
-            explanation: `Chunk #${refChunk.chunkIndex} emphasizes verifying governing conditions explicitly (${refSnippet}). Applying $R_1 R_4 = R_2 R_3$ or checking boundary signs avoids premature assumptions.`,
+            explanation: isInsufficient
+              ? insufficientReason
+              : `Chunk #${refChunk.chunkIndex} emphasizes verifying governing conditions explicitly (${refSnippet}). Applying $R_1 R_4 = R_2 R_3$ or checking boundary signs avoids premature assumptions.`,
             commonTrap: 'Rushing past boundary conditions or sign checks under exam pressure.',
             typicalLossReason: idx % 2 === 0 ? 'Conceptual Gap' : 'Formula Recall',
             sourceChunkIndex: refChunk.chunkIndex,
           };
         });
         payload = {
-          title: `Generated Practice: ${topic}`,
+          title: `Generated Practice${langTag}: ${chapter}`,
+          chapter,
           topic,
-          description: `Structured practice quiz built from ${chunks.length} extracted chunk(s) of "${sourceTitle}".`,
+          description: `Structured ${difficulty} quiz (${exam}) built from ${chunks.length} chunk(s) of "${sourceTitle}".`,
           estimatedMinutes: Math.max(3, count * 2),
+          groundingStatus,
+          insufficientReason,
           chunkRefs,
           questions,
         };
@@ -156,125 +189,172 @@ export class MockAIProvider implements AIProvider {
       }
 
       case 'flashcards': {
+        const count = isInsufficient ? 1 : requestedCount;
+        const cards = Array.from({ length: count }, (_, idx) => {
+          const refChunk = idx % 2 === 0 ? primaryChunk : secondaryChunk;
+          return {
+            topic,
+            front:
+              idx === 0
+                ? `${langTag ? `${langTag} ` : ''}From "${sourceTitle}" (${chapter}): What primary rule or boundary check governs ${topic}?`
+                : `Trap Card #${idx + 1} (${chapter}): Which mark-loss slip commonly occurs in ${topic}?`,
+            back:
+              idx === 0
+                ? `Grounded check: ${snippet}. Verify preconditions and units before substituting numbers.`
+                : 'Dropping negative branches, constant offsets, or factor-of-2 multipliers under timed pressure.',
+            hint: `Check Chunk #${refChunk.chunkIndex} boundary signs.`,
+            formulaLatex: idx === 0 ? '\\text{Verify Setup} \\implies \\text{Check Units}' : '\\Delta > 0 \\iff b^2 - 4ac > 0',
+            sourceChunkIndex: refChunk.chunkIndex,
+          };
+        });
         payload = {
+          title: `Flashcards${langTag}: ${chapter}`,
+          chapter,
           topic,
+          groundingStatus,
+          insufficientReason,
           chunkRefs,
-          cards: [
-            {
-              topic,
-              front: `From "${sourceTitle}": What primary rule or boundary check governs ${topic}?`,
-              back: `Key excerpt check: ${snippet}. Always verify assumptions before substituting numerical values.`,
-              hint: `Check Chunk #${primaryChunk.chunkIndex} for boundary signs.`,
-              formulaLatex: '\\text{Verify Setup} \\implies \\text{Check Units}',
-              sourceChunkIndex: primaryChunk.chunkIndex,
-            },
-            {
-              topic,
-              front: `Which mark-loss trap commonly occurs when revising ${topic}?`,
-              back: 'Dropping negative branches, constant offsets, or factor-of-2 multipliers in standard equations.',
-              hint: 'Audit each term separately.',
-              formulaLatex: '\\Delta > 0 \\iff b^2 - 4ac > 0',
-              sourceChunkIndex: secondaryChunk.chunkIndex,
-            },
-          ],
+          cards,
         };
         break;
       }
 
       case 'study_note': {
+        const sectionCount = isInsufficient ? 1 : Math.min(4, requestedCount);
+        const sections = Array.from({ length: sectionCount }, (_, idx) => {
+          const refChunk = idx % 2 === 0 ? primaryChunk : secondaryChunk;
+          return {
+            title:
+              idx === 0
+                ? `1. Core Concepts — ${chapter}`
+                : `${idx + 1}. Mark-Loss Prevention (${topic})`,
+            body: `Extracted reference summary from Chunk #${refChunk.chunkIndex}: ${refChunk.content.slice(0, 180)}. Keep sign conventions and units explicit at every step.`,
+            formulaLatex: idx === 0 ? '\\text{Boundary Check}: x \\in \\text{Domain}' : '',
+            trapWarning: 'Do not apply shortcuts without verifying precondition equality and qualifiers.',
+            sourceChunkIndex: refChunk.chunkIndex,
+          };
+        });
         payload = {
-          title: `Study Site: ${topic}`,
+          title: `Study Site${langTag}: ${chapter}`,
+          chapter,
           topic,
-          summary: `Synthesized from "${sourceTitle}" across ${chunks.length} chunk(s): ${snippet}`,
-          readTimeMinutes: 4,
+          summary: `Synthesized for ${exam} from "${sourceTitle}" across ${chunks.length} chunk(s): ${snippet}`,
+          readTimeMinutes: Math.max(2, sectionCount * 2),
+          groundingStatus,
+          insufficientReason,
           chunkRefs,
+          definitions: [
+            {
+              term: topic,
+              definition: `Core concept grounded in "${sourceTitle}": ${snippet}`,
+            },
+          ],
           keyFormulas: [
             {
               label: `${topic} Verification`,
               latex: '\\text{LHS} = \\text{RHS} \\quad (\\text{Check Signs \\& Units})',
             },
           ],
-          sections: [
+          commonMistakes: [
             {
-              title: `1. Core Concepts from ${sourceTitle}`,
-              body: `Extracted reference summary: ${snippet}. Keep assumptions explicit at every algebraic step.`,
-              formulaLatex: '\\text{Boundary Check}: x \\in \\text{Domain}',
-              trapWarning: 'Do not apply shortcuts without verifying precondition equality.',
-              sourceChunkIndex: primaryChunk.chunkIndex,
-            },
-            {
-              title: '2. High-Frequency Mark-Loss Prevention',
-              body: `Review Chunk #${secondaryChunk.chunkIndex} carefully before solving timed problems to eliminate sign flips and misread constraints.`,
-              formulaLatex: '',
-              trapWarning: 'Re-read qualifiers such as "distinct", "maximum", or "given that".',
-              sourceChunkIndex: secondaryChunk.chunkIndex,
+              mistake: 'Omitting negative branches or trailing constants during quick scans.',
+              correction: 'Audit domain bounds and test $x = 0$ or boundary endpoints before selecting.',
             },
           ],
+          sections,
         };
         break;
       }
 
       case 'slide_deck': {
+        const slideCount = isInsufficient ? 1 : requestedCount;
+        const slides = Array.from({ length: slideCount }, (_, idx) => {
+          const refChunk = idx % 2 === 0 ? primaryChunk : secondaryChunk;
+          return {
+            heading:
+              idx === 0
+                ? `Slide 1 · Core Anchor (${chapter})`
+                : `Slide ${idx + 1} · Trap Audit (${topic})`,
+            keyTakeaway:
+              idx === 0
+                ? `Reference focus: ${snippet}`
+                : 'Match every final answer against explicit constraints in the prompt.',
+            bulletPoints: [
+              'Verify units and edge conditions before plugging values.',
+              'Write the governing formula explicitly to avoid factor-of-2 drops.',
+            ],
+            formulaLatex: idx === 0 ? '\\text{Principle} \\to \\text{Substitution} \\to \\text{Audit}' : '',
+            mistakeWatchout: 'Negative marking turns one hasty guess into a 5-mark swing.',
+            sourceChunkIndex: refChunk.chunkIndex,
+          };
+        });
         payload = {
-          title: `Revision Slides: ${topic}`,
+          title: `Revision Slides${langTag}: ${chapter}`,
+          chapter,
           topic,
-          subtitle: `Built from "${sourceTitle}" (${chunks.length} chunks)`,
-          estimatedMinutes: 4,
+          subtitle: `Built for ${exam} from "${sourceTitle}" (${chunks.length} chunks)`,
+          estimatedMinutes: Math.max(2, slideCount * 2),
+          groundingStatus,
+          insufficientReason,
           chunkRefs,
-          slides: [
-            {
-              heading: `Slide 1 · Core Anchor (${topic})`,
-              keyTakeaway: `Reference focus: ${snippet}`,
-              bulletPoints: [
-                'Verify units and edge conditions first.',
-                'Write the complete governing equation before substituting numbers.',
-              ],
-              formulaLatex: '\\text{Principle} \\to \\text{Substitution} \\to \\text{Audit}',
-              mistakeWatchout: 'Skipping symbolic simplification causes avoidable arithmetic slips.',
-              sourceChunkIndex: primaryChunk.chunkIndex,
-            },
-            {
-              heading: 'Slide 2 · 10-Second Trap Audit',
-              keyTakeaway: 'Match every final answer against constraints in the prompt.',
-              bulletPoints: [
-                'Check whether the question asks for $x$ or $x^2$.',
-                'Check negative roots and excluded domain endpoints.',
-              ],
-              formulaLatex: '',
-              mistakeWatchout: 'Negative marking turns one hasty guess into a 5-mark swing.',
-              sourceChunkIndex: secondaryChunk.chunkIndex,
-            },
-          ],
+          slides,
         };
         break;
       }
 
       case 'infographic': {
+        const nodeCount = isInsufficient ? 2 : Math.max(2, Math.min(4, requestedCount));
+        const nodes = [
+          {
+            title: 'Source Anchor',
+            metric: `Chunk #${primaryChunk.chunkIndex}`,
+            detail: snippet,
+            formulaLatex: '\\text{Verify Domain}',
+            tone: 'cobalt' as const,
+          },
+          {
+            title: 'Pre-Submit Guardrail',
+            metric: '5-Sec Audit',
+            detail: 'Check units, signs, and square-root finishes before locking an option.',
+            formulaLatex: 'x = \\sqrt{x^2}',
+            tone: 'terracotta' as const,
+          },
+          {
+            title: 'Boundary Condition',
+            metric: difficulty,
+            detail: `Separate strict inequalities and special cases in ${chapter}.`,
+            formulaLatex: 'b^2 - 4ac > 0',
+            tone: 'teal' as const,
+          },
+          {
+            title: 'Exam Application',
+            metric: exam.split(' ')[0] || 'Exam',
+            detail: `Convert ${topic} mistakes into repeatable fix rules.`,
+            formulaLatex: '',
+            tone: 'amber' as const,
+          },
+        ].slice(0, nodeCount);
+
+        const relationships = nodes.slice(0, -1).map((n, idx) => ({
+          fromTitle: n.title,
+          toTitle: nodes[idx + 1].title,
+          label: idx === 0 ? 'guards against slips' : 'feeds into check',
+        }));
+
         payload = {
-          title: `Visual Breakdown: ${topic}`,
+          title: `Visual Breakdown${langTag}: ${chapter}`,
+          chapter,
           topic,
           subtitle: `Diagnostic map synthesized from "${sourceTitle}"`,
           layoutType: 'comparison',
           callout: `Anchor every ${topic} problem in Chunk #${primaryChunk.chunkIndex} checks before calculating.`,
-          leftColumnTitle: 'Standard Setup',
+          leftColumnTitle: 'Disciplined Setup',
           rightColumnTitle: 'Common Exam Trap',
+          groundingStatus,
+          insufficientReason,
           chunkRefs,
-          nodes: [
-            {
-              title: 'Primary Concept',
-              metric: `Chunk #${primaryChunk.chunkIndex}`,
-              detail: snippet,
-              formulaLatex: '\\text{Verify Domain}',
-              tone: 'cobalt',
-            },
-            {
-              title: 'Error Guardrail',
-              metric: 'Pre-Submit Check',
-              detail: 'Audit units, signs, and square-root finishes before locking an option.',
-              formulaLatex: 'x = \\sqrt{x^2}',
-              tone: 'terracotta',
-            },
-          ],
+          nodes,
+          relationships,
           comparisonRows: [
             {
               criterion: 'Approach',
@@ -291,44 +371,84 @@ export class MockAIProvider implements AIProvider {
         break;
       }
 
-      case 'concept_story':
-      default: {
+      case 'concept_story': {
+        const stages = ['Intuition', 'Formal Rule', 'Exam Twist', 'Takeaway'] as const;
+        const visualCues = ['compass', 'scale', 'zap', 'shield'] as const;
+        const count = isInsufficient ? 1 : Math.min(4, Math.max(1, requestedCount));
+        const chapters = Array.from({ length: count }, (_, idx) => ({
+          stage: stages[idx % stages.length],
+          title:
+            idx === 0
+              ? 'Seeing the Physical Picture'
+              : idx === 1
+              ? 'Writing the Exact Condition'
+              : idx === 2
+              ? 'How Exams Disguise This'
+              : 'Repeatable 5-Second Habit',
+          visualCue: visualCues[idx % visualCues.length],
+          caption:
+            idx === 0
+              ? `Panel ${idx + 1}: Check Chunk #${primaryChunk.chunkIndex} before crunching numbers.`
+              : `Panel ${idx + 1}: Audit every boundary in ${chapter}.`,
+          mnemonic: `CHECK-${idx + 1}: Units, Signs, Bounds (${topic})`,
+          narrative:
+            idx === 0
+              ? `Start from the core intuition in Chunk #${primaryChunk.chunkIndex}: ${snippet}`
+              : `Keep assumptions explicit for ${chapter} so timed exam twists never force a sign or constant slip.`,
+          mathHighlight: idx === 1 ? 'f(-x) = -f(x) \\quad \\text{vs} \\quad f(0) \\ne 0' : '',
+          trapCheck: 'Re-read the final clause and test boundary conditions before submitting.',
+        }));
         payload = {
-          title: `Concept Story: Mastering ${topic}`,
+          title: `Concept Comic${langTag}: Mastering ${chapter}`,
+          chapter,
           topic,
-          hook: `How reading "${sourceTitle}" carefully defeats the most common exam trap.`,
-          readMinutes: 3,
+          hook: `How reading "${sourceTitle}" carefully defeats the most common ${exam} trap.`,
+          readMinutes: Math.max(2, count),
+          groundingStatus,
+          insufficientReason,
           chunkRefs,
-          chapters: [
+          chapters,
+        };
+        break;
+      }
+
+      case 'study_report':
+      default: {
+        const priorityCount = isInsufficient ? 1 : Math.min(5, requestedCount);
+        payload = {
+          title: `Study-Summary Report${langTag}: ${chapter}`,
+          exam,
+          chapter,
+          topic,
+          summary: `Grounded study roadmap for ${exam} synthesized from "${sourceTitle}" (${chunks.length} chunk(s)): ${snippet}`,
+          groundingStatus,
+          insufficientReason,
+          chunkRefs,
+          keyTopics: [
             {
-              stage: 'Intuition',
-              title: 'Seeing the Physical / Logical Picture',
-              narrative: `Start from the core intuition in Chunk #${primaryChunk.chunkIndex}: ${snippet}`,
-              mathHighlight: '',
-              trapCheck: 'Ask what happens at extreme or boundary values.',
+              topic: chapter,
+              importance: 'Core',
+              summary: `Primary extracted focus: ${snippet}`,
             },
             {
-              stage: 'Formal Rule',
-              title: 'Writing the Exact Condition',
-              narrative: `Translate the intuition into an exact equation or inequality without dropping constants.`,
-              mathHighlight: 'f(-x) = -f(x) \\quad \\text{vs} \\quad f(0) \\ne 0',
-              trapCheck: 'Check every additive term separately.',
-            },
-            {
-              stage: 'Exam Twist',
-              title: 'How Questions Disguise This',
-              narrative: 'Timed exams embed trailing constants or reversed ratios to catch rushed reading.',
-              mathHighlight: '',
-              trapCheck: 'Re-read the final clause before selecting an option.',
-            },
-            {
-              stage: 'Takeaway',
-              title: 'Repeatable 5-Second Habit',
-              narrative: `Log any slip in Mistake Notebook with a concrete prevention rule tied to ${topic}.`,
-              mathHighlight: '\\text{Check} \\to \\text{Confirm} \\to \\text{Submit}',
-              trapCheck: 'One prevention rule prevents repeating the same mark loss.',
+              topic: `${topic} Trap Checks`,
+              importance: 'High-Yield',
+              summary: 'Verify sign conventions, factor-of-2 constants, and domain boundaries.',
             },
           ],
+          prerequisites: [
+            `Core algebra & unit conversions for ${ctx.subject || 'STEM'}`,
+            `Familiarity with foundational definitions in "${sourceTitle}"`,
+          ],
+          revisionPriorities: Array.from({ length: priorityCount }, (_, idx) => ({
+            priorityRank: idx + 1,
+            topic: idx === 0 ? chapter : `${topic} — Drill #${idx + 1}`,
+            reason:
+              idx === 0
+                ? 'Directly anchored in Chunk #0; highest mark-yield per minute.'
+                : 'Prevents negative marking from boundary or formula-recall slips.',
+            recommendedMinutes: 15 + idx * 5,
+          })),
         };
         break;
       }
