@@ -13,6 +13,12 @@ import {
   demoStudyReports,
 } from '../data/demoData';
 import { envConfig } from '../config/env';
+import {
+  applyRevisionOutcome,
+  createInitialRevisionSchedule,
+  DEFAULT_REVISION_PATTERN_DAYS,
+  modifyRevisionSchedule,
+} from '../lib/assessmentEngine';
 import { apiRequest } from '../lib/apiClient';
 import { buildOfflineStudioDraft } from '../lib/offlineStudioDraft';
 import {
@@ -119,6 +125,7 @@ interface StudyState {
   attempts: TestAttempt[];
   mistakes: Mistake[];
   revisionSchedules: RevisionSchedule[];
+  bookmarkedQuestionIds: string[];
   preferences: UserPreferences;
 }
 
@@ -183,8 +190,29 @@ interface StudyContextValue extends StudyState {
     meta: { providerUsed: string; modelId: string; fallbackUsed: boolean };
   }>;
   logMistake: (mistake: Omit<Mistake, 'id' | 'loggedAt' | 'reviewCount' | 'isDemo'>) => Mistake;
+  updateMistake: (
+    mistakeId: string,
+    patch: Partial<Pick<Mistake, 'status' | 'lossReason' | 'diagnosisNote'>>
+  ) => void;
   updateMistakeStatus: (mistakeId: string, status: MistakeStatus) => void;
   updateMistakeLossReason: (mistakeId: string, lossReason: LossReason, diagnosisNote?: string) => void;
+  toggleBookmarkQuestion: (questionId: string) => void;
+  recordRevisionResult: (scheduleId: string, isCorrect: boolean) => Promise<{ mastered: boolean }>;
+  updateRevisionScheduleConfig: (
+    scheduleId: string,
+    options: { patternDays?: number[]; dueAt?: string; reset?: boolean }
+  ) => void;
+  generatePerformanceSummary: (stats: {
+    totalAttempts: number;
+    accuracyPct: number;
+    openMistakes: number;
+    resolvedMistakes: number;
+    topWeakChapter?: string;
+    topLossReason?: string;
+  }) => Promise<{
+    result: { summary: string; coachingTip: string };
+    meta: { providerUsed: string; modelId: string };
+  }>;
   updateFlashcardConfidence: (cardId: string, confidence: FlashcardConfidence) => void;
   recordAttempt: (attempt: Omit<TestAttempt, 'id' | 'isDemo'>) => TestAttempt;
   completeRevisionSchedule: (scheduleId: string) => Promise<void>;
@@ -225,6 +253,7 @@ function buildInitialState(): StudyState {
     studyReports: demoStudyReports,
     attempts: demoAttempts,
     mistakes: demoMistakes,
+    bookmarkedQuestionIds: [],
     revisionSchedules: [
       {
         id: 'sched-demo-1',
@@ -232,6 +261,10 @@ function buildInitialState(): StudyState {
         targetType: 'mistake',
         targetRefId: 'mist-1',
         intervalDays: 1,
+        schedulePatternDays: [...DEFAULT_REVISION_PATTERN_DAYS],
+        stageIndex: 0,
+        consecutiveCorrect: 0,
+        revisionHistory: [],
         easeFactor: 2.5,
         dueAt: tomorrow,
         lastReviewedAt: null,
@@ -242,7 +275,11 @@ function buildInitialState(): StudyState {
         mistakeId: 'mist-3',
         targetType: 'mistake',
         targetRefId: 'mist-3',
-        intervalDays: 2,
+        intervalDays: 3,
+        schedulePatternDays: [...DEFAULT_REVISION_PATTERN_DAYS],
+        stageIndex: 1,
+        consecutiveCorrect: 0,
+        revisionHistory: [],
         easeFactor: 2.5,
         dueAt: tomorrow,
         lastReviewedAt: null,
@@ -948,20 +985,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           id: tempId,
           loggedAt: new Date().toISOString().slice(0, 10),
           reviewCount: 0,
+          consecutiveCorrect: 0,
           isDemo: false,
         };
-        const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
-        const tempSchedId = `sched-${Date.now()}`;
+        const tempSchedId = `sched-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
         const schedule: RevisionSchedule = {
           id: tempSchedId,
-          mistakeId: created.id,
-          targetType: 'mistake',
-          targetRefId: created.id,
-          intervalDays: 1,
-          easeFactor: 2.5,
-          dueAt: tomorrow,
-          lastReviewedAt: null,
-          completed: false,
+          ...createInitialRevisionSchedule(created.id, Date.now(), DEFAULT_REVISION_PATTERN_DAYS),
         };
         setState((prev) => ({
           ...prev,
@@ -1005,6 +1035,30 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         }
         return created;
       },
+      updateMistake: (mistakeId, patch) => {
+        setState((prev) => ({
+          ...prev,
+          mistakes: prev.mistakes.map((m) =>
+            m.id === mistakeId
+              ? {
+                  ...m,
+                  ...(patch.status ? { status: patch.status, reviewCount: m.reviewCount + 1 } : {}),
+                  ...(patch.lossReason ? { lossReason: patch.lossReason } : {}),
+                  ...(patch.diagnosisNote !== undefined
+                    ? { diagnosisNote: patch.diagnosisNote }
+                    : {}),
+                }
+              : m
+          ),
+        }));
+        if (canSyncToBackend) {
+          apiRequest(`/api/mistakes/${encodeURIComponent(mistakeId)}`, {
+            method: 'PATCH',
+            body: patch,
+            accessToken,
+          }).catch(() => {});
+        }
+      },
       updateMistakeStatus: (mistakeId, status) => {
         setState((prev) => ({
           ...prev,
@@ -1042,6 +1096,86 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             accessToken,
           }).catch(() => {});
         }
+      },
+      toggleBookmarkQuestion: (questionId) => {
+        setState((prev) => {
+          const exists = prev.bookmarkedQuestionIds.includes(questionId);
+          return {
+            ...prev,
+            bookmarkedQuestionIds: exists
+              ? prev.bookmarkedQuestionIds.filter((id) => id !== questionId)
+              : [questionId, ...prev.bookmarkedQuestionIds],
+          };
+        });
+      },
+      recordRevisionResult: async (scheduleId, isCorrect) => {
+        const currentSched = state.revisionSchedules.find((s) => s.id === scheduleId);
+        if (!currentSched) return { mastered: false };
+        const { nextSchedule, nextMistakeStatus, mastered } = applyRevisionOutcome(
+          currentSched,
+          isCorrect,
+          Date.now()
+        );
+        setState((prev) => ({
+          ...prev,
+          revisionSchedules: prev.revisionSchedules.map((s) =>
+            s.id === scheduleId ? nextSchedule : s
+          ),
+          mistakes: prev.mistakes.map((m) =>
+            m.id === currentSched.mistakeId
+              ? {
+                  ...m,
+                  status: nextMistakeStatus,
+                  reviewCount: m.reviewCount + 1,
+                  consecutiveCorrect: nextSchedule.consecutiveCorrect ?? 0,
+                }
+              : m
+          ),
+        }));
+        if (canSyncToBackend) {
+          if (currentSched.mistakeId) {
+            apiRequest(`/api/mistakes/${encodeURIComponent(currentSched.mistakeId)}`, {
+              method: 'PATCH',
+              body: { status: nextMistakeStatus },
+              accessToken,
+            }).catch(() => {});
+          }
+          if (isCorrect) {
+            await apiRequest(
+              `/api/revision-schedules/${encodeURIComponent(scheduleId)}/complete`,
+              { method: 'POST', accessToken }
+            ).catch(() => {});
+          }
+        }
+        return { mastered };
+      },
+      updateRevisionScheduleConfig: (scheduleId, options) => {
+        setState((prev) => {
+          const target = prev.revisionSchedules.find((s) => s.id === scheduleId);
+          if (!target) return prev;
+          const updated = modifyRevisionSchedule(target, options, Date.now());
+          return {
+            ...prev,
+            revisionSchedules: prev.revisionSchedules.map((s) =>
+              s.id === scheduleId ? updated : s
+            ),
+            mistakes:
+              options.reset && target.mistakeId
+                ? prev.mistakes.map((m) =>
+                    m.id === target.mistakeId
+                      ? { ...m, status: 'Needs Review', consecutiveCorrect: 0 }
+                      : m
+                  )
+                : prev.mistakes,
+          };
+        });
+      },
+      generatePerformanceSummary: async (stats) => {
+        return apiRequest('/api/ai/performance-summary', {
+          method: 'POST',
+          body: stats,
+          accessToken,
+        });
       },
       updateFlashcardConfidence: (cardId, confidence) =>
         setState((prev) => ({

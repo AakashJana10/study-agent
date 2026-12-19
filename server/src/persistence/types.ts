@@ -4,6 +4,11 @@ import type { ExtractedChunkInput } from '../services/extraction.js';
 export type SubjectName = 'Physics' | 'Chemistry' | 'Mathematics' | 'Biology';
 export type DifficultyName = 'Foundation' | 'Standard' | 'Challenge';
 export type LossReasonName =
+  | 'Concept Gap'
+  | 'Calculation Error'
+  | 'Misread Question'
+  | 'Time Shortage'
+  | 'Guess'
   | 'Conceptual Gap'
   | 'Calculation Slip'
   | 'Misread Prompt'
@@ -114,6 +119,7 @@ export interface StoredQuestionResponse {
   isCorrect: boolean;
   timeSpentSeconds: number;
   marksAwarded: number;
+  confidence?: 'Confident' | 'Guessing';
   lossReason?: LossReasonName;
 }
 

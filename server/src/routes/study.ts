@@ -26,6 +26,7 @@ const createAttemptSchema = z.object({
         isCorrect: z.boolean(),
         timeSpentSeconds: z.number().int().min(0).max(3600),
         marksAwarded: z.number().min(-20).max(20),
+        confidence: z.enum(['Confident', 'Guessing']).optional(),
         lossReason: LossReasonSchema.optional(),
       })
     )

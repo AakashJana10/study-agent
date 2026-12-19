@@ -2,7 +2,14 @@ export type SubjectArea = 'Physics' | 'Chemistry' | 'Mathematics' | 'Biology';
 
 export type DifficultyLevel = 'Foundation' | 'Standard' | 'Challenge';
 
+export type ConfidenceTag = 'Confident' | 'Guessing';
+
 export type LossReason =
+  | 'Concept Gap'
+  | 'Calculation Error'
+  | 'Misread Question'
+  | 'Time Shortage'
+  | 'Guess'
   | 'Conceptual Gap'
   | 'Calculation Slip'
   | 'Misread Prompt'
@@ -292,7 +299,24 @@ export interface AttemptQuestionResult {
   isCorrect: boolean;
   timeSpentSeconds: number;
   marksAwarded: number;
+  confidence?: ConfidenceTag;
   lossReason?: LossReason;
+}
+
+export interface InProgressMockAttempt {
+  attemptKey: string;
+  title: string;
+  questionIds: string[];
+  durationSeconds: number;
+  startedAt: string;
+  endsAtEpochMs: number;
+  currentIdx: number;
+  answers: Record<string, string>;
+  flagged: Record<string, boolean>;
+  timeSpentByQuestion: Record<string, number>;
+  confidenceByQuestion: Record<string, ConfidenceTag>;
+  negativeMarkingEnabled: boolean;
+  submitted: boolean;
 }
 
 export interface TestAttempt {
@@ -319,6 +343,7 @@ export interface Mistake {
   questionId: string;
   attemptId?: string;
   subject: SubjectArea;
+  chapter?: string;
   topic: string;
   questionPrompt: string;
   yourAnswer: string;
@@ -328,8 +353,15 @@ export interface Mistake {
   fixRule: string;
   status: MistakeStatus;
   reviewCount: number;
+  consecutiveCorrect?: number;
   loggedAt: string;
   isDemo: boolean;
+}
+
+export interface RevisionHistoryEntry {
+  reviewedAt: string;
+  isCorrect: boolean;
+  intervalDays: number;
 }
 
 export interface RevisionSchedule {
@@ -338,6 +370,10 @@ export interface RevisionSchedule {
   targetType: 'mistake' | 'flashcard' | 'study_note' | 'quiz';
   targetRefId: string;
   intervalDays: number;
+  schedulePatternDays?: number[];
+  stageIndex?: number;
+  consecutiveCorrect?: number;
+  revisionHistory?: RevisionHistoryEntry[];
   easeFactor: number;
   dueAt: string;
   lastReviewedAt: string | null;

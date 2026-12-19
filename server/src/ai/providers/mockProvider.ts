@@ -61,7 +61,7 @@ export class MockAIProvider implements AIProvider {
     }
 
     const ctx = (params.mockContext ?? {}) as {
-      kind?: 'generate' | 'diagnose';
+      kind?: 'generate' | 'diagnose' | 'performance_summary';
       format?: GenerateFormat;
       sourceTitle?: string;
       exam?: string;
@@ -75,7 +75,22 @@ export class MockAIProvider implements AIProvider {
       chunks?: ExtractedChunkInput[];
       yourAnswer?: string;
       correctAnswer?: string;
+      accuracyPct?: number;
+      topWeakChapter?: string;
+      openMistakes?: number;
     };
+
+    if (ctx.kind === 'performance_summary') {
+      const perf = {
+        summary: `Based strictly on your recorded attempts (${ctx.accuracyPct ?? 0}% accuracy, ${ctx.openMistakes ?? 0} open mistakes), prioritize targeted error-pattern drills in ${ctx.topWeakChapter ?? 'your lowest-accuracy chapter'} before taking another full timed mock.`,
+        coachingTip: `Run a 15-minute personalized mistake revision test on ${ctx.topWeakChapter ?? 'open mistakes'} and require two consecutive correct checks before marking each item mastered.`,
+      };
+      return {
+        data: params.schema.parse(perf),
+        provider: 'mock',
+        modelId: this.getDefaultModel(),
+      };
+    }
 
     if (ctx.kind === 'diagnose') {
       const diag = {

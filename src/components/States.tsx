@@ -50,6 +50,11 @@ export function SubjectBadge({ subject }: { subject: SubjectArea | 'Mixed' }) {
 
 export function LossReasonBadge({ reason }: { reason: LossReason }) {
   const styles: Record<LossReason, string> = {
+    'Concept Gap': 'bg-rose-50 text-rose-800 border-rose-200',
+    'Calculation Error': 'bg-amber-50 text-amber-800 border-amber-200',
+    'Misread Question': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+    'Time Shortage': 'bg-slate-100 text-slate-800 border-slate-300',
+    Guess: 'bg-purple-50 text-purple-800 border-purple-200',
     'Conceptual Gap': 'bg-rose-50 text-rose-800 border-rose-200',
     'Calculation Slip': 'bg-amber-50 text-amber-800 border-amber-200',
     'Misread Prompt': 'bg-indigo-50 text-indigo-800 border-indigo-200',

@@ -9,7 +9,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight, BookMarked, CheckCircle2, Flame, Target, Timer } from 'lucide-react';
+import {
+  ArrowRight,
+  BookMarked,
+  CalendarClock,
+  CheckCircle2,
+  Flame,
+  Target,
+  Timer,
+} from 'lucide-react';
 import {
   LossReasonBadge,
   PageHeader,
@@ -18,18 +26,30 @@ import {
 } from '../components/States';
 import { MathText } from '../components/MathText';
 import { useStudy } from '../context/StudyContext';
-import type { LossReason } from '../types';
+import {
+  computeStudyStreakDays,
+  computeWeakChapters,
+  normalizeLossReason,
+  STUDENT_LOSS_REASONS,
+  type CanonicalLossReason,
+} from '../lib/assessmentEngine';
 
-const REASON_COLORS: Record<LossReason, string> = {
-  'Conceptual Gap': '#D95D39',
-  'Calculation Slip': '#D97706',
-  'Misread Prompt': '#2B59C3',
-  'Formula Recall': '#EA580C',
-  'Time Pressure': '#475569',
+const REASON_COLORS: Record<CanonicalLossReason, string> = {
+  'Concept Gap': '#D95D39',
+  'Calculation Error': '#D97706',
+  'Misread Question': '#2B59C3',
+  'Time Shortage': '#475569',
+  Guess: '#7C3AED',
 };
 
 export function DashboardPage() {
-  const { attempts, mistakes, flashcards, questions, preferences } = useStudy();
+  const {
+    attempts,
+    mistakes,
+    questions,
+    revisionSchedules,
+    preferences,
+  } = useStudy();
 
   const totalAnswered = attempts.reduce(
     (sum, a) => sum + a.correctCount + a.incorrectCount,
@@ -39,21 +59,18 @@ export function DashboardPage() {
   const accuracyPct =
     totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : 0;
 
+  const studyStreak = computeStudyStreakDays(attempts, mistakes, revisionSchedules);
+  const weakChapters = computeWeakChapters(attempts, mistakes, questions);
   const openMistakes = mistakes.filter((m) => m.status !== 'Resolved');
   const resolvedMistakes = mistakes.filter((m) => m.status === 'Resolved');
+  const upcomingRevisions = [...revisionSchedules]
+    .filter((s) => !s.completed)
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
 
-  const reasonCounts = (
-    [
-      'Conceptual Gap',
-      'Formula Recall',
-      'Misread Prompt',
-      'Calculation Slip',
-      'Time Pressure',
-    ] as LossReason[]
-  ).map((reason) => ({
+  const reasonCounts = STUDENT_LOSS_REASONS.map((reason) => ({
     reason,
     shortLabel: reason.split(' ')[0],
-    count: mistakes.filter((m) => m.lossReason === reason).length,
+    count: mistakes.filter((m) => normalizeLossReason(m.lossReason) === reason).length,
     color: REASON_COLORS[reason],
   }));
 
@@ -70,14 +87,12 @@ export function DashboardPage() {
       total: att.totalMarks,
     }));
 
-  const masteredCards = flashcards.filter((fc) => fc.confidence === 'mastered').length;
-
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Performance Overview"
         title="Readiness & Mark-Loss Dashboard"
-        description={`Tracking progress toward ${preferences.targetExam}. Spot recurring error patterns before your next mock test.`}
+        description={`Tracking progress toward ${preferences.targetExam}. Spot weak chapters, streak consistency, and upcoming spaced-revision checks.`}
         actions={
           <>
             <Link
@@ -100,6 +115,13 @@ export function DashboardPage() {
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
+          label="Study Streak"
+          value={`${studyStreak} day${studyStreak === 1 ? '' : 's'}`}
+          hint="Consecutive active practice/revision days"
+          icon={<Flame className="h-4 w-4 text-[#D95D39]" />}
+          tone="terracotta"
+        />
+        <StatCard
           label="Overall Accuracy"
           value={`${accuracyPct}%`}
           hint={`${totalCorrect} correct out of ${totalAnswered} attempted`}
@@ -109,24 +131,107 @@ export function DashboardPage() {
         <StatCard
           label="Active Mistakes"
           value={openMistakes.length}
-          hint={`${resolvedMistakes.length} resolved so far`}
-          icon={<BookMarked className="h-4 w-4 text-[#D95D39]" />}
-          tone="terracotta"
-        />
-        <StatCard
-          label="Flashcard Mastery"
-          value={`${masteredCards}/${flashcards.length}`}
-          hint="Cards marked Mastered"
-          icon={<Flame className="h-4 w-4 text-[#2B59C3]" />}
+          hint={`${resolvedMistakes.length} mastered (2 consecutive passes)`}
+          icon={<BookMarked className="h-4 w-4 text-[#2B59C3]" />}
           tone="cobalt"
         />
         <StatCard
-          label="Question Bank"
-          value={questions.length}
+          label="Upcoming Revisions"
+          value={upcomingRevisions.length}
           hint={`Daily target: ${preferences.dailyGoalQuestions} questions`}
-          icon={<Target className="h-4 w-4 text-[#141B29]" />}
+          icon={<CalendarClock className="h-4 w-4 text-[#141B29]" />}
         />
       </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Weak Chapters Diagnostic */}
+        <section className="study-card p-5" aria-label="Weak chapters">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-[#141B29]">
+                Weak Chapters to Prioritize
+              </h2>
+              <p className="text-xs text-[#525C6E]">
+                Ranked by open mistakes, marks lost, and chapter accuracy
+              </p>
+            </div>
+            <Link
+              to="/reports"
+              className="text-xs font-semibold text-[#2B59C3] hover:underline"
+            >
+              Printable Report →
+            </Link>
+          </div>
+
+          <div className="space-y-2.5">
+            {weakChapters.slice(0, 4).map((wc) => (
+              <div
+                key={`${wc.subject}-${wc.chapter}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] px-3.5 py-2.5 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <SubjectBadge subject={wc.subject} />
+                    <span className="font-bold text-[#141B29]">{wc.chapter}</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-[#525C6E]">
+                    Accuracy: {wc.accuracyPct}% · Open mistakes: {wc.openMistakes} · Lost: {wc.lostMarks}m
+                  </div>
+                </div>
+                <Link
+                  to={`/practice?subject=${encodeURIComponent(wc.subject)}&chapter=${encodeURIComponent(wc.chapter)}`}
+                  className="rounded-lg bg-[#141B29] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#232D42]"
+                >
+                  Practise Chapter →
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Upcoming Revisions */}
+        <section className="study-card p-5" aria-label="Upcoming spaced revisions">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-bold text-[#141B29]">
+                Upcoming Spaced Revisions (1, 3, 7 Days)
+              </h2>
+              <p className="text-xs text-[#525C6E]">
+                Two consecutive correct passes mark a mistake mastered
+              </p>
+            </div>
+            <Link
+              to="/mistakes"
+              className="text-xs font-semibold text-[#D95D39] hover:underline"
+            >
+              Start Revision Test →
+            </Link>
+          </div>
+
+          <div className="space-y-2.5">
+            {upcomingRevisions.slice(0, 4).map((sched) => {
+              const linked = mistakes.find((m) => m.id === sched.mistakeId);
+              return (
+                <div
+                  key={sched.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] px-3.5 py-2.5 text-xs"
+                >
+                  <div>
+                    <div className="font-bold text-[#141B29]">
+                      {linked ? linked.topic : sched.targetType}
+                    </div>
+                    <div className="font-mono text-[11px] text-[#525C6E]">
+                      Due {sched.dueAt.slice(0, 10)} · {sched.intervalDays}d step · Streak{' '}
+                      {sched.consecutiveCorrect ?? 0}/2
+                    </div>
+                  </div>
+                  {linked && <LossReasonBadge reason={linked.lossReason} />}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Mark Loss Causes Chart */}
@@ -137,17 +242,17 @@ export function DashboardPage() {
                 Where Marks Were Lost
               </h2>
               <p className="text-xs text-[#525C6E]">
-                Logged mistake count by diagnostic root cause
+                Logged mistake count by student error tag
               </p>
             </div>
             <Link
-              to="/reports"
+              to="/mistakes"
               className="text-xs font-semibold text-[#2B59C3] hover:underline"
             >
-              Full Report →
+              Open Notebook →
             </Link>
           </div>
-          <div className="h-60 w-full">
+          <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={reasonCounts}
@@ -180,44 +285,59 @@ export function DashboardPage() {
           </div>
         </section>
 
-        {/* Score Progression Chart */}
-        <section className="study-card p-5" aria-label="Score progression chart">
-          <div className="mb-4 flex items-center justify-between">
+        {/* Recent Attempts */}
+        <section className="study-card p-5" aria-label="Recent attempts">
+          <div className="mb-3 flex items-center justify-between">
             <div>
               <h2 className="text-base font-bold text-[#141B29]">
-                Attempt Score Percentage
+                Recent Practice & Mock Attempts
               </h2>
               <p className="text-xs text-[#525C6E]">
-                Net marks achieved across recorded practice and mock attempts
+                Click any attempt to inspect per-question & chapter analytics
               </p>
             </div>
             <Link
               to="/results"
               className="text-xs font-semibold text-[#2B59C3] hover:underline"
             >
-              Inspect Results →
+              All Results →
             </Link>
           </div>
-          <div className="h-60 w-full">
+
+          <div className="space-y-2.5 mb-4">
+            {attempts.slice(0, 3).map((att) => {
+              const total = att.correctCount + att.incorrectCount;
+              const acc = total > 0 ? Math.round((att.correctCount / total) * 100) : 0;
+              return (
+                <Link
+                  key={att.id}
+                  to={`/results?attemptId=${encodeURIComponent(att.id)}`}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] px-3.5 py-2.5 text-xs hover:bg-[#EFEAE0]"
+                >
+                  <div>
+                    <div className="font-bold text-[#141B29]">{att.title}</div>
+                    <div className="font-mono text-[11px] text-[#525C6E]">
+                      {att.mode} · {att.completedAt.slice(0, 10)} · {acc}% accuracy
+                    </div>
+                  </div>
+                  <span className="font-mono font-bold text-[#13795B]">
+                    {att.scoredMarks}/{att.totalMarks}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+
+          <div className="h-36 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={attemptTrendData}
-                margin={{ top: 8, right: 12, left: -18, bottom: 8 }}
+                margin={{ top: 4, right: 12, left: -18, bottom: 4 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#EDE8DC" />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 12, fill: '#525C6E' }}
-                  axisLine={{ stroke: '#E4DFD3' }}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  tick={{ fontSize: 12, fill: '#525C6E' }}
-                  axisLine={{ stroke: '#E4DFD3' }}
-                />
-                <Tooltip
-                  formatter={(value) => [`${value}%`, 'Net Score']}
-                />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#525C6E' }} />
+                <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#525C6E' }} />
+                <Tooltip formatter={(v) => [`${v}%`, 'Net Score']} />
                 <Bar dataKey="scorePct" fill="#13795B" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

@@ -57,6 +57,21 @@ const saveStudioDraftSchema = z.object({
   payload: z.record(z.unknown()),
 });
 
+const performanceSummaryRequestSchema = z.object({
+  totalAttempts: z.number().int().min(0).max(5000),
+  accuracyPct: z.number().min(0).max(100),
+  openMistakes: z.number().int().min(0).max(5000),
+  resolvedMistakes: z.number().int().min(0).max(5000),
+  topWeakChapter: z.string().trim().max(120).optional(),
+  topLossReason: z.string().trim().max(80).optional(),
+  provider: z.enum(['auto', 'gemini', 'groq', 'mock']).optional(),
+});
+
+const performanceSummaryOutputSchema = z.object({
+  summary: z.string().min(10).max(600),
+  coachingTip: z.string().min(10).max(350),
+});
+
 export function createAIRouter(
   aiRouter: AIRouter,
   repository: StudyRepository,
@@ -370,6 +385,40 @@ export function createAIRouter(
 
     res.json({
       diagnosis: routed.data,
+      meta: {
+        providerUsed: routed.providerUsed,
+        modelId: routed.modelId,
+        fallbackUsed: routed.fallbackUsed,
+      },
+    });
+  });
+
+  router.post('/performance-summary', aiLimiter, async (req, res) => {
+    const input = performanceSummaryRequestSchema.parse(req.body ?? {});
+    const prompt = [
+      'Write a concise, grounded 2-sentence reflection and 1 coaching tip using ONLY the code-calculated student statistics below.',
+      'Do NOT invent or modify any numbers.',
+      `Attempts: ${input.totalAttempts}, Accuracy: ${input.accuracyPct}%, Open Mistakes: ${input.openMistakes}, Resolved Mistakes: ${input.resolvedMistakes}, Weakest Chapter: ${input.topWeakChapter || 'N/A'}, Top Mistake Tag: ${input.topLossReason || 'N/A'}.`,
+    ].join('\n');
+
+    const routed = await aiRouter.execute({
+      taskKind: 'fast',
+      preferredProvider: input.provider,
+      allowFallback: true,
+      schemaName: 'exammastery_performance_summary',
+      schema: performanceSummaryOutputSchema,
+      systemPrompt: SYSTEM_SECURITY_BOUNDARY,
+      userPrompt: prompt,
+      mockContext: {
+        kind: 'performance_summary',
+        accuracyPct: input.accuracyPct,
+        openMistakes: input.openMistakes,
+        topWeakChapter: input.topWeakChapter,
+      },
+    });
+
+    res.json({
+      result: routed.data,
       meta: {
         providerUsed: routed.providerUsed,
         modelId: routed.modelId,

@@ -135,6 +135,11 @@ CREATE TABLE IF NOT EXISTS public.question_responses (
   marks_awarded numeric NOT NULL DEFAULT 0,
   loss_reason text CHECK (
     loss_reason IS NULL OR loss_reason IN (
+      'Concept Gap',
+      'Calculation Error',
+      'Misread Question',
+      'Time Shortage',
+      'Guess',
       'Conceptual Gap',
       'Calculation Slip',
       'Misread Prompt',
@@ -162,6 +167,11 @@ CREATE TABLE IF NOT EXISTS public.mistakes (
   correct_answer text NOT NULL,
   loss_reason text NOT NULL CHECK (
     loss_reason IN (
+      'Concept Gap',
+      'Calculation Error',
+      'Misread Question',
+      'Time Shortage',
+      'Guess',
       'Conceptual Gap',
       'Calculation Slip',
       'Misread Prompt',

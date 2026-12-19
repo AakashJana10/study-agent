@@ -49,3 +49,26 @@
   border: 1px solid #ebe6da;
   border-radius: 0.625rem;
 }
+
+@media print {
+  aside[aria-label="Primary navigation"],
+  header,
+  nav[aria-label="Mobile bottom navigation"],
+  .no-print {
+    display: none !important;
+  }
+
+  .lg\:pl-64 {
+    padding-left: 0 !important;
+  }
+
+  body,
+  main {
+    background: #ffffff !important;
+  }
+
+  .study-card {
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+}

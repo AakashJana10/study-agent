@@ -213,6 +213,9 @@ describe('ExamMastery Core Flows', () => {
     await user.click(
       screen.getByRole('button', { name: /Submit & View Results/i })
     );
+    await user.click(
+      screen.getByRole('button', { name: /Confirm & Submit/i })
+    );
 
     expect(
       screen.getByRole('heading', { name: /Test Results & Mark-Loss Review/i })

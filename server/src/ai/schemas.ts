@@ -14,6 +14,11 @@ export const DifficultySchema = z.enum([
 ]);
 
 export const LossReasonSchema = z.enum([
+  'Concept Gap',
+  'Calculation Error',
+  'Misread Question',
+  'Time Shortage',
+  'Guess',
   'Conceptual Gap',
   'Calculation Slip',
   'Misread Prompt',
