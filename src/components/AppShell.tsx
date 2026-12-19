@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   BarChart3,
@@ -58,8 +58,13 @@ const NAV_GROUPS: NavItem['group'][] = [
 ];
 
 export function AppShell() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
   const location = useLocation();
+  const mobileMenuOpen = openMenuPath === location.pathname;
+  const setMobileMenuOpen = useCallback(
+    (open: boolean) => setOpenMenuPath(open ? location.pathname : null),
+    [location.pathname]
+  );
   const auth = useOptionalAuth();
   const { mistakes, preferences, backendConnected, backendInfo } = useStudy();
 
@@ -73,20 +78,16 @@ export function AppShell() {
     : 'Offline Demo';
 
   useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [location.pathname]);
-
-  useEffect(() => {
     if (!mobileMenuOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMobileMenuOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, setMobileMenuOpen]);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] text-[#141B29]">
+    <div className="min-h-screen overflow-x-hidden bg-[#FAF8F4] text-[#141B29]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#141B29] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
@@ -277,7 +278,7 @@ export function AppShell() {
               end
               className={({ isActive }) =>
                 `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-                  isActive ? 'text-[#D95D39]' : 'text-[#525C6E]'
+                  isActive ? 'text-[#B84422]' : 'text-[#525C6E]'
                 }`
               }
             >
@@ -290,7 +291,7 @@ export function AppShell() {
               to="/practice"
               className={({ isActive }) =>
                 `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-                  isActive ? 'text-[#D95D39]' : 'text-[#525C6E]'
+                  isActive ? 'text-[#B84422]' : 'text-[#525C6E]'
                 }`
               }
             >
@@ -303,7 +304,7 @@ export function AppShell() {
               to="/mistakes"
               className={({ isActive }) =>
                 `relative flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-                  isActive ? 'text-[#D95D39]' : 'text-[#525C6E]'
+                  isActive ? 'text-[#B84422]' : 'text-[#525C6E]'
                 }`
               }
             >
@@ -321,7 +322,7 @@ export function AppShell() {
               to="/ai-studio"
               className={({ isActive }) =>
                 `flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-                  isActive ? 'text-[#D95D39]' : 'text-[#525C6E]'
+                  isActive ? 'text-[#B84422]' : 'text-[#525C6E]'
                 }`
               }
             >

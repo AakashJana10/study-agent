@@ -6,6 +6,7 @@ import {
   SYSTEM_SECURITY_BOUNDARY,
   buildMistakeDiagnosisPrompt,
   buildStudyGenerationPrompt,
+  selectRelevantChunks,
 } from '../ai/promptBuilder.js';
 import {
   DifficultySchema,
@@ -94,10 +95,19 @@ export function createAIRouter(
       throw new AppError(404, 'SOURCE_NOT_FOUND', 'Study source not found.');
     }
 
+    const subject = input.subject ?? found.source.subject;
+    const chapter =
+      input.chapter || input.topic || found.source.topics[0] || found.source.title;
+    const topic = input.topic || chapter;
+    const exam = input.exam || 'STEM Entrance & Mastery Prep';
+    const language = input.language || 'English';
+    const difficulty = input.difficulty ?? 'Standard';
+    const itemCount = input.itemCount ?? input.questionCount ?? 3;
+
     const selectedChunks =
       input.chunkIndices && input.chunkIndices.length > 0
         ? found.chunks.filter((c) => input.chunkIndices!.includes(c.chunkIndex))
-        : found.chunks;
+        : selectRelevantChunks(found.chunks, { subject, chapter, topic });
 
     const usableChunks =
       selectedChunks.length > 0
@@ -114,15 +124,6 @@ export function createAIRouter(
               content: found.source.summary || found.source.title,
             },
           ];
-
-    const subject = input.subject ?? found.source.subject;
-    const chapter =
-      input.chapter || input.topic || found.source.topics[0] || found.source.title;
-    const topic = input.topic || chapter;
-    const exam = input.exam || 'STEM Entrance & Mastery Prep';
-    const language = input.language || 'English';
-    const difficulty = input.difficulty ?? 'Standard';
-    const itemCount = input.itemCount ?? input.questionCount ?? 3;
 
     const userPrompt = buildStudyGenerationPrompt({
       format: input.format,
@@ -293,6 +294,15 @@ export function createAIRouter(
 
   router.post('/save', async (req, res) => {
     const input = saveStudioDraftSchema.parse(req.body ?? {});
+    if (input.sourceId) {
+      const ownedSource = await repository.getSourceWithChunks(
+        req.auth!,
+        input.sourceId
+      );
+      if (!ownedSource) {
+        throw new AppError(404, 'SOURCE_NOT_FOUND', 'Study source not found.');
+      }
+    }
     const sanitizedPayload = sanitizeGeneratedPayload(input.payload);
 
     if (input.format === 'quiz') {

@@ -37,10 +37,24 @@ export function MockTestsPage() {
     preferences.negativeMarkingEnabled
   );
 
-  // Active test state
-  const [activeAttempt, setActiveAttempt] = useState<InProgressMockAttempt | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState(300);
-  const [resumedNotice, setResumedNotice] = useState(false);
+  // Active test state (lazy recovery prevents cascading effect renders on mount)
+  const [activeAttempt, setActiveAttempt] = useState<InProgressMockAttempt | null>(() => {
+    const recovered = loadInProgressMockAttempt(userId);
+    return recovered && !recovered.submitted ? recovered : null;
+  });
+  const [secondsLeft, setSecondsLeft] = useState<number>(() => {
+    const recovered = loadInProgressMockAttempt(userId);
+    if (!recovered || recovered.submitted) return 300;
+    return computeRemainingSeconds(recovered.endsAtEpochMs);
+  });
+  const [resumedNotice, setResumedNotice] = useState<boolean>(() => {
+    const recovered = loadInProgressMockAttempt(userId);
+    return Boolean(
+      recovered &&
+        !recovered.submitted &&
+        computeRemainingSeconds(recovered.endsAtEpochMs) > 0
+    );
+  });
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const submittedRef = useRef(false);
 
@@ -119,27 +133,16 @@ export function MockTestsPage() {
     [questions, recordAttempt, logMistake, userId, navigate]
   );
 
-  // Recover in-progress mock attempt on mount/refresh
-  useEffect(() => {
-    const recovered = loadInProgressMockAttempt(userId);
-    if (!recovered || recovered.submitted) return;
-    const remaining = computeRemainingSeconds(recovered.endsAtEpochMs);
-    if (remaining <= 0) {
-      finalizeMockSubmission(recovered, true);
-    } else {
-      submittedRef.current = false;
-      setActiveAttempt(recovered);
-      setSecondsLeft(remaining);
-      setResumedNotice(true);
-    }
-  }, [userId, finalizeMockSubmission]);
+  const activeAttemptKey = activeAttempt?.attemptKey;
+  const activeAttemptEndsAt = activeAttempt?.endsAtEpochMs ?? 0;
+  const activeAttemptSubmitted = activeAttempt?.submitted ?? true;
 
   // Countdown + per-question time tracker
   useEffect(() => {
-    if (!activeAttempt || activeAttempt.submitted) return;
+    if (!activeAttemptKey || activeAttemptSubmitted) return;
 
     const id = window.setInterval(() => {
-      const remaining = computeRemainingSeconds(activeAttempt.endsAtEpochMs);
+      const remaining = computeRemainingSeconds(activeAttemptEndsAt);
       setSecondsLeft(remaining);
 
       setActiveAttempt((prev) => {
@@ -160,7 +163,16 @@ export function MockTestsPage() {
     }, 1000);
 
     return () => window.clearInterval(id);
-  }, [activeAttempt?.attemptKey, activeAttempt?.endsAtEpochMs, activeAttempt?.submitted, userId]);
+  }, [activeAttemptKey, activeAttemptEndsAt, activeAttemptSubmitted, userId]);
+
+  useEffect(() => {
+    if (!showConfirmModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowConfirmModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showConfirmModal]);
 
   // Automatic submission at timer expiry
   useEffect(() => {
@@ -372,7 +384,7 @@ export function MockTestsPage() {
                   aria-label="Select mock quiz pool"
                   value={selectedPoolId}
                   onChange={(e) => setSelectedPoolId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#E4DFD3] bg-white px-3 py-2 text-xs font-semibold text-[#141B29]"
+                  className="mt-1 w-full max-w-full rounded-xl border border-[#E4DFD3] bg-white px-3 py-2 text-xs font-semibold text-[#141B29]"
                 >
                   <option value="demo-4">Demo High-Trap Sprint (4 Questions)</option>
                   <option value="demo-8">Demo Complete Set (8 Questions)</option>
@@ -755,6 +767,7 @@ export function MockTestsPage() {
             <div className="flex justify-end gap-2">
               <button
                 type="button"
+                autoFocus
                 onClick={() => setShowConfirmModal(false)}
                 className="rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-xs font-bold text-[#141B29]"
               >

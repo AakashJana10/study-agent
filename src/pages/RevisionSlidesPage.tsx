@@ -28,18 +28,19 @@ export function RevisionSlidesPage() {
 
   useEffect(() => {
     if (!emblaApi) return;
-    onSelect();
     emblaApi.on('select', onSelect);
+    emblaApi.on('reInit', onSelect);
     return () => {
       emblaApi.off('select', onSelect);
+      emblaApi.off('reInit', onSelect);
     };
   }, [emblaApi, onSelect]);
 
-  useEffect(() => {
-    if (!emblaApi) return;
-    emblaApi.scrollTo(0);
+  const handleSelectDeck = (deckId: string) => {
+    setSelectedDeckId(deckId);
     setSelectedSlideIdx(0);
-  }, [selectedDeckId, emblaApi]);
+    emblaApi?.scrollTo(0);
+  };
 
   if (!deck) {
     return (
@@ -83,7 +84,7 @@ export function RevisionSlidesPage() {
           <button
             key={item.id}
             type="button"
-            onClick={() => setSelectedDeckId(item.id)}
+            onClick={() => handleSelectDeck(item.id)}
             className={`rounded-xl border px-4 py-2 text-left text-xs font-semibold transition ${
               item.id === deck.id
                 ? 'border-[#141B29] bg-[#141B29] text-white'

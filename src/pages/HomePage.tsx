@@ -245,7 +245,7 @@ export function HomePage() {
                     {tool.desc}
                   </p>
                 </div>
-                <div className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#D95D39]">
+                <div className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-[#B84422]">
                   <span>Open workspace</span>
                   <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
                 </div>

@@ -1,3 +1,4 @@
+import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
 import { AuthProvider } from './context/AuthContext';
@@ -45,12 +46,14 @@ export function AppRoutes() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <StudyProvider>
-        <BrowserRouter>
-          <AppRoutes />
-        </BrowserRouter>
-      </StudyProvider>
-    </AuthProvider>
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <StudyProvider>
+          <BrowserRouter>
+            <AppRoutes />
+          </BrowserRouter>
+        </StudyProvider>
+      </AuthProvider>
+    </MotionConfig>
   );
 }

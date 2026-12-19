@@ -5,6 +5,7 @@ import type { AuthContextUser } from '../persistence/types.js';
 import { AppError } from '../utils/errors.js';
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       auth?: AuthContextUser;

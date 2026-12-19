@@ -160,6 +160,7 @@ export function AIStudioPage() {
   );
   const [elapsedSec, setElapsedSec] = useState(0);
   const [errorMsg, setErrorMsg] = useState('');
+  const [duplicateSkippedNote, setDuplicateSkippedNote] = useState('');
   const [draft, setDraft] = useState<StudioDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState<{
@@ -168,6 +169,7 @@ export function AIStudioPage() {
   } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const lastFingerprintRef = useRef<string>('');
 
   const effectiveSource =
     sources.find((s) => s.id === selectedSourceId) ?? sources[0];
@@ -179,10 +181,7 @@ export function AIStudioPage() {
   );
 
   useEffect(() => {
-    if (status !== 'loading') {
-      setElapsedSec(0);
-      return;
-    }
+    if (status !== 'loading') return;
     const timer = window.setInterval(() => {
       setElapsedSec((s) => s + 1);
     }, 1000);
@@ -191,6 +190,7 @@ export function AIStudioPage() {
 
   const handleSourceChange = (nextId: string) => {
     setSelectedSourceId(nextId);
+    setDuplicateSkippedNote('');
     const nextSrc = sources.find((s) => s.id === nextId);
     if (nextSrc) {
       setSubject(nextSrc.subject);
@@ -201,12 +201,43 @@ export function AIStudioPage() {
   const handleCancelGeneration = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    lastFingerprintRef.current = '';
     setStatus('error');
     setErrorMsg('Generation cancelled by user. You can adjust parameters and retry.');
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (forceRegenerate = false) => {
     if (!effectiveSource) return;
+
+    const normalizedChapter =
+      chapter.trim() || effectiveSource.topics[0] || effectiveSource.title;
+    const requestFingerprint = [
+      effectiveSource.id,
+      selectedFormat,
+      exam.trim() || preferences.targetExam,
+      subject,
+      normalizedChapter,
+      language,
+      difficulty,
+      itemCount,
+      providerChoice,
+      String(allowFallback),
+    ].join('|');
+
+    if (
+      !forceRegenerate &&
+      status === 'draft' &&
+      draft &&
+      lastFingerprintRef.current === requestFingerprint
+    ) {
+      setDuplicateSkippedNote(
+        'Current draft already matches this exact configuration—skipped duplicate AI call. Edit below or click Regenerate to request a new version.'
+      );
+      return;
+    }
+
+    setDuplicateSkippedNote('');
+    setElapsedSec(0);
     setErrorMsg('');
     setSavedBanner(null);
 
@@ -245,6 +276,7 @@ export function AIStudioPage() {
         );
         setDraft(nextDraft);
         setStatus('draft');
+        lastFingerprintRef.current = requestFingerprint;
       } catch (err) {
         setErrorMsg(
           err instanceof Error
@@ -282,6 +314,7 @@ export function AIStudioPage() {
     });
     setDraft(offlineDraft);
     setStatus('draft');
+    lastFingerprintRef.current = requestFingerprint;
   };
 
   const handleSaveDraft = async () => {
@@ -297,6 +330,7 @@ export function AIStudioPage() {
       });
       setDraft(null);
       setStatus('saved');
+      lastFingerprintRef.current = '';
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Failed to save generated content.'
@@ -731,7 +765,7 @@ export function AIStudioPage() {
               setProviderChoice(e.target.value as StudioProviderChoice);
               if (status === 'error') setStatus('idle');
             }}
-            className="rounded-xl border border-[#E4DFD3] bg-white px-3 py-2 text-xs font-bold text-[#141B29]"
+            className="max-w-full rounded-xl border border-[#E4DFD3] bg-white px-3 py-2 text-xs font-bold text-[#141B29]"
           >
             <option value="auto">Auto (Gemini Source-Heavy / Groq Fast)</option>
             <option value="mock">Mock Provider (Offline / No Credits)</option>
@@ -750,6 +784,18 @@ export function AIStudioPage() {
           </label>
         </div>
       </section>
+
+      {providerChoice !== 'mock' && (
+        <div
+          role="note"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+        >
+          <span className="font-bold">API usage notice:</span> Live Gemini/Groq generation sends up to
+          6 relevant source chunks (12,000 chars max, 2,048 output tokens max) and counts against your
+          server API quota. Use <span className="font-mono font-semibold">Mock Provider</span> for
+          free offline testing.
+        </div>
+      )}
 
       {sources.length === 0 ? (
         <EmptyState
@@ -816,7 +862,7 @@ export function AIStudioPage() {
                   aria-label="Target study source"
                   value={effectiveSource?.id ?? ''}
                   onChange={(e) => handleSourceChange(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#E4DFD3] bg-white px-3 py-2 text-xs font-semibold text-[#141B29]"
+                  className="mt-1 w-full max-w-full rounded-xl border border-[#E4DFD3] bg-white px-3 py-2 text-xs font-semibold text-[#141B29]"
                 >
                   {sources.map((src) => (
                     <option key={src.id} value={src.id}>
@@ -949,7 +995,7 @@ export function AIStudioPage() {
               ) : (
                 <button
                   type="button"
-                  onClick={handleGenerate}
+                  onClick={() => void handleGenerate(false)}
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#D95D39] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#B84422]"
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -958,6 +1004,16 @@ export function AIStudioPage() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {duplicateSkippedNote && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-[#2B59C3]/30 bg-[#2B59C3]/8 px-4 py-2.5 text-xs font-medium text-[#141B29]"
+        >
+          {duplicateSkippedNote}
         </div>
       )}
 
@@ -983,7 +1039,7 @@ export function AIStudioPage() {
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={handleGenerate}
+              onClick={() => void handleGenerate(true)}
               className="rounded-xl border border-[#E4DFD3] bg-white px-4 py-2 text-xs font-bold text-[#141B29] hover:bg-[#FAF8F4]"
             >
               Retry with Current Provider
@@ -997,9 +1053,11 @@ export function AIStudioPage() {
           draft={draft}
           saving={saving}
           onChange={setDraft}
-          onRegenerate={handleGenerate}
+          onRegenerate={() => void handleGenerate(true)}
           onSave={handleSaveDraft}
           onDiscard={() => {
+            lastFingerprintRef.current = '';
+            setDuplicateSkippedNote('');
             setDraft(null);
             setStatus('idle');
           }}

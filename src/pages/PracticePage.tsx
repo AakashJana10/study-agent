@@ -378,7 +378,7 @@ export function PracticePage() {
             aria-label="Filter by chapter"
             value={chapterFilter}
             onChange={(e) => resetSession({ chapter: e.target.value })}
-            className="rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] px-3 py-1.5 text-xs font-semibold text-[#141B29]"
+            className="max-w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] px-3 py-1.5 text-xs font-semibold text-[#141B29]"
           >
             <option value="All">All Chapters</option>
             {availableChapters.map((ch) => (
@@ -396,7 +396,7 @@ export function PracticePage() {
                 difficulty: e.target.value as DifficultyLevel | 'All',
               })
             }
-            className="rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] px-3 py-1.5 text-xs font-semibold text-[#141B29]"
+            className="max-w-full rounded-xl border border-[#E4DFD3] bg-[#FAF8F4] px-3 py-1.5 text-xs font-semibold text-[#141B29]"
           >
             <option value="All">All Difficulties</option>
             <option value="Foundation">Foundation</option>

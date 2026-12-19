@@ -54,7 +54,7 @@ export class MockAIProvider implements AIProvider {
     if (this.behavior.returnMalformedPayload) {
       const bad: unknown = { malformed: true };
       return {
-        data: params.schema.parse(bad),
+        data: bad as T,
         provider: 'mock',
         modelId: this.getDefaultModel(),
       };

@@ -81,6 +81,12 @@ export function loadServerConfig(env: NodeJS.ProcessEnv = process.env): ServerCo
       ? 'supabase'
       : 'demo';
 
+  if (persistenceMode === 'supabase' && (!supabaseUrl || !supabaseAnonKey)) {
+    throw new Error(
+      'PERSISTENCE_MODE=supabase requires SUPABASE_URL and SUPABASE_ANON_KEY on the server.'
+    );
+  }
+
   const geminiApiKey = (env.GEMINI_API_KEY ?? '').trim();
   const groqApiKey = (env.GROQ_API_KEY ?? '').trim();
 

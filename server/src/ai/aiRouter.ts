@@ -1,3 +1,4 @@
+import { ZodError } from 'zod';
 import type { AIProviderName, ServerConfig } from '../config/env.js';
 import { AppError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
@@ -146,19 +147,37 @@ export class AIRouter {
           },
           { isSourceHeavy: input.taskKind === 'source-heavy' }
         );
-        return { res, attempts: attempt };
+        const validated = input.schema.safeParse(res.data);
+        if (!validated.success) {
+          throw new AppError(
+            502,
+            'AI_SCHEMA_VALIDATION_FAILED',
+            `${provider.name} returned malformed structured output that failed schema validation.`,
+            { retryable: false }
+          );
+        }
+        return { res: { ...res, data: validated.data }, attempts: attempt };
       } catch (err) {
-        lastError = err;
+        const normalizedErr =
+          err instanceof ZodError
+            ? new AppError(
+                502,
+                'AI_SCHEMA_VALIDATION_FAILED',
+                `${provider.name} returned malformed structured output that failed schema validation.`,
+                { retryable: false }
+              )
+            : err;
+        lastError = normalizedErr;
         if (input.abortSignal?.aborted) {
           throw new AppError(499, 'GENERATION_CANCELLED', 'AI generation was cancelled.', {
             retryable: false,
           });
         }
         const retryable =
-          err instanceof TransientAIError ||
-          (err instanceof AppError && err.retryable);
+          normalizedErr instanceof TransientAIError ||
+          (normalizedErr instanceof AppError && normalizedErr.retryable);
         if (!retryable || attempt >= maxAttempts) {
-          throw err;
+          throw normalizedErr;
         }
         const backoffMs = Math.min(1500, 150 * Math.pow(2, attempt - 1));
         await sleep(backoffMs);

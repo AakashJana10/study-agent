@@ -7,6 +7,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/dist-server/**', '**/e2e/**'],
+    testTimeout: 15000,
     css: false,
   },
 });

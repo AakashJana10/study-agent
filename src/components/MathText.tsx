@@ -17,13 +17,20 @@ type Segment =
   | { type: 'display'; value: string };
 
 const UNSAFE_HTML_REGEX = /<\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^>]*)?\/?>/g;
+const UNCLOSED_DANGEROUS_TAG_REGEX = /<\/?(?:script|style|iframe|object|embed|svg)\b[^>]*/gi;
 const UNSAFE_URI_REGEX = /\b(?:javascript|vbscript|data:text\/html)\s*:/gi;
 
 function stripUnsafeMarkup(input: string): string {
-  return input
-    .replace(/<(script|style|iframe|object|embed|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(UNSAFE_HTML_REGEX, '')
-    .replace(UNSAFE_URI_REGEX, 'blocked:');
+  let out = input;
+  for (let i = 0; i < 3; i += 1) {
+    const next = out
+      .replace(/<(script|style|iframe|object|embed|svg)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+      .replace(UNSAFE_HTML_REGEX, '')
+      .replace(UNCLOSED_DANGEROUS_TAG_REGEX, '');
+    if (next === out) break;
+    out = next;
+  }
+  return out.replace(UNSAFE_URI_REGEX, 'blocked:');
 }
 
 function parseMathSegments(input: string): Segment[] {

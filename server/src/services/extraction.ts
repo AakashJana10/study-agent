@@ -168,15 +168,20 @@ export async function extractAndChunkUpload(
         .filter(Boolean)
         .join('\n\n');
 
-      if (countMeaningfulChars(combined) < limits.minTextLength) {
+      const totalPages = extracted.totalPages || rawPages.length;
+      const meaningfulChars = countMeaningfulChars(combined);
+      const isSparseMultiPageScan =
+        totalPages >= 2 && meaningfulChars < 80 && meaningfulChars / totalPages < 15;
+
+      if (meaningfulChars < limits.minTextLength || isSparseMultiPageScan) {
         throw new AppError(
           422,
           'SCANNED_PDF_UNSUPPORTED',
           'No extractable text layer was found in this PDF. Image-only or scanned PDFs cannot be processed without OCR; please upload a text-based PDF, TXT, or Markdown file.',
           {
             details: {
-              pageCount: extracted.totalPages || rawPages.length,
-              extractedChars: countMeaningfulChars(combined),
+              pageCount: totalPages,
+              extractedChars: meaningfulChars,
             },
           }
         );

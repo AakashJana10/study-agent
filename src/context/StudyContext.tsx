@@ -322,6 +322,16 @@ const StudyContext = createContext<StudyContextValue | null>(null);
 export function StudyProvider({ children }: { children: React.ReactNode }) {
   const auth = useOptionalAuth();
   const userId = auth?.user?.id ?? null;
+  return (
+    <StudyProviderWithKey key={userId ?? 'anon'}>
+      {children}
+    </StudyProviderWithKey>
+  );
+}
+
+function StudyProviderWithKey({ children }: { children: React.ReactNode }) {
+  const auth = useOptionalAuth();
+  const userId = auth?.user?.id ?? null;
   const accessToken = auth?.accessToken ?? null;
   const authLoading = auth?.loading ?? false;
 
@@ -330,11 +340,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [backendInfo, setBackendInfo] = useState<BackendHealthInfo | null>(null);
   const [serverSourceIds, setServerSourceIds] = useState<string[]>([]);
   const [syncingWorkspace, setSyncingWorkspace] = useState(false);
-
-  useEffect(() => {
-    setState(loadPersistedState(userId));
-    setServerSourceIds([]);
-  }, [userId]);
 
   useEffect(() => {
     try {
